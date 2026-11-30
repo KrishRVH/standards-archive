@@ -1,7 +1,7 @@
 {
   "private": true,
   "type": "module",
-  "packageManager": "npm@11.21.1",
+  "packageManager": "npm@11.21.3",
   "dagger": {
     "runtime": "node"
   }

@@ -40,7 +40,10 @@ project. Replace `project_name` in file names and the test's `import` with the
 real module name.
 
 The fixture is CPU-only and runs without a GPU. Its library proves a small
-contract, and its test program imports the library from the project root with
+contract in a `pub` function; a function without `pub` is private to its file.
+`vxc` resolves imports only from the standard library, the compiled file's
+directory, and packages that `--package` declares, so `scripts/check.sh`
+passes `--package src=src`. The test program imports the library with
 `import src::project_name;` and checks results with the standard library's
 `std::googletest`. A failed expectation aborts the program, so every
 `tests/*_test.vx` program is a test.
@@ -66,26 +69,24 @@ every `.vx` file under `src/` and `tests/`, without code generation. The
 compiler exits zero on warnings, so the task reads warning counts from its
 versioned `--diagnostics-json` report and fails on any warning.
 
-`vx:test` runs each `tests/*_test.vx` program through the compiler's JIT. The
-release binaries do not bundle LLVM. At run time `vxc` calls `mlir-translate`,
-`opt`, `llc`, and `clang` from LLVM 22, and it links the MLIR runner libraries
-and libffi. The fragment pins those from conda-forge, and it pins z3 for
-contract proofs. The conda-forge packages put `llvm-config` and the unversioned
-MLIR runner libraries in separate packages. `vxc` asks `llvm-config` only for
-`--libdir`, so `scripts/llvm-config` answers that one query with the pinned
-`libmlir` path. The installed toolchain is about 4 GB.
+`vx:test` runs each `tests/*_test.vx` program through the compiler's JIT. At
+run time `vxc` calls `mlir-translate`, `opt`, `llc`, and `clang` from LLVM 22
+and links the MLIR runner libraries, which the Linux release carries, and
+libffi, which the fragment pins from conda-forge. The fragment also pins z3 for
+contract proofs. The installed toolchain is about 1 GB.
 
 The committed fixture lock verifies Linux x64. The fragment also names the
 macOS arm64 compiler and z3 assets, but this repository does not verify them.
+The macOS release carries no LLVM and needs LLVM 22 on `PATH`.
 The scripts require a POSIX shell.
 
 ## Not Included
 
 These generic defaults stay out on purpose:
 
-- The `curl | sh` installer: it resolves the latest release and the host's
-  system LLVM at install time. The fragment pins an exact release with digests
-  and a reviewed LLVM.
+- The `curl | sh` installer: it resolves the latest release, and on macOS the
+  host's system LLVM, at install time. The fragment pins an exact release with
+  digests.
 - The CUDA build and GPU, NPU, or Apple Neural Engine examples: they need
   hardware the gate cannot assume. Add a `--machine` admission check when a
   project targets real devices.

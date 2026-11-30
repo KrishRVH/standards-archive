@@ -1,8 +1,8 @@
 [tools]
-"github:llvm/llvm-project" = { version = "22.1.8", version_prefix = "llvmorg-" }
-"conda:gcc" = "15.2.0"
-clang-format = "22.1.8"
-cmake = "4.4.0"
+"github:llvm/llvm-project" = { version = "23.1.6", version_prefix = "llvmorg-" }
+"conda:gcc" = "16.2.0"
+clang-format = "23.1.6"
+cmake = "4.5.1"
 ninja = "1.13.2"
 
 [tasks."c:fmt"]

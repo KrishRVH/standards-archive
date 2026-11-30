@@ -1,20 +1,20 @@
 import { type Directory, argument, dag, func, object } from '@dagger.io/dagger';
 
 const BUILD_IMAGE =
-  'buildpack-deps:trixie@sha256:188a9dfa5e813c917be00c3f474bc75488b62914305e13fa21dff1cfef2eb354';
+  'buildpack-deps:trixie@sha256:086433f3c4cca3435eba355f585f55d593751a35c865745d88ce97e7258e3fc9';
 const MISE_IMAGE =
-  'jdxcode/mise:2026.10.19-debian@sha256:9b8995abd457c975a4f5150b423f6569ee5a01960662ffa4c06c859867e59a21';
+  'jdxcode/mise:2026.11.16-debian@sha256:6aa9411a8857560b6c05f167210776c456853aecd9bb8b041ff8fcb766ff3ffc';
 
 // Pair the compiler image with immutable package indexes for PHP's build dependencies.
 const DEBIAN_SOURCES = `Types: deb
-URIs: https://snapshot.debian.org/archive/debian/20261117T000000Z/
+URIs: https://snapshot.debian.org/archive/debian/20261130T000000Z/
 Suites: trixie trixie-updates
 Components: main
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 Check-Valid-Until: no
 
 Types: deb
-URIs: https://snapshot.debian.org/archive/debian-security/20261117T000000Z/
+URIs: https://snapshot.debian.org/archive/debian-security/20261130T000000Z/
 Suites: trixie-security
 Components: main
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg

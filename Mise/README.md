@@ -141,12 +141,12 @@ Xcode command-line tools, and Windows requires MSVC and the Windows SDK; this
 repository does not verify those hosts or FreeBSD. The formatter adapter
 requires a POSIX shell.
 
-The Roc task file pins the immutable compiler release selected by Roc's
-official installers and resolves its official release digests into the mise
-lock. Native `roc fmt`, warning-failing `roc check`, and top-level `expect`
-tests form the generic gate. The fixture is verified on Linux x64; the declared
-tool also maps the official Linux ARM64, macOS x64/Apple Silicon, and Windows
-x64 assets. Project-scoped format discovery requires a POSIX shell.
+The Roc task file pins an exact compiler release from `roc-lang/roc` through
+the GitHub backend, naming each platform's compiler asset, and the mise lock
+records its GitHub release digest. Native `roc fmt`, warning-failing
+`roc check`, and top-level `expect` tests form the generic gate. The fixture is
+verified on Linux x64; the declared tool also maps the official Linux ARM64,
+macOS x64/Apple Silicon, and Windows x64 assets. Project-scoped format discovery requires a POSIX shell.
 
 The Bend task file pins an exact release by GitHub digest for Linux and
 macOS. Bend has no formatter, so `fmt` and `fmt:check` run the compiler check;

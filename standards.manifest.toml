@@ -336,7 +336,6 @@ task_fragment = "20-vx.toml"
 mirror = [
   "scripts/check.sh",
   "scripts/format.sh",
-  "scripts/llvm-config",
   "src/project_name.vx",
   "tests/project_name_test.vx",
 ]

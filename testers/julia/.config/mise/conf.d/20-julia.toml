@@ -4,16 +4,16 @@
 JULIA_DEPOT_PATH = "{{config_root}}/.julia:"
 
 [tools."http:julia"]
-version = "1.13.1"
+version = "1.13.4"
 bin_path = "bin"
 strip_components = 1
 
 [tools."http:julia".platforms]
-linux-arm64 = { url = "https://julialang-s3.julialang.org/bin/linux/aarch64/1.13/julia-1.13.1-linux-aarch64.tar.gz", checksum = "sha256:78341862e24734ea1c2fa8795183c52627c23a99aba5aa1d0ec840edecec5ce0" }
-linux-x64 = { url = "https://julialang-s3.julialang.org/bin/linux/x64/1.13/julia-1.13.1-linux-x86_64.tar.gz", checksum = "sha256:0f2e18c8dea60a2c8711d089cd9612f7a8df394b89e5208096fe5867647e0908" }
-macos-arm64 = { url = "https://julialang-s3.julialang.org/bin/mac/aarch64/1.13/julia-1.13.1-macaarch64.tar.gz", checksum = "sha256:a3e0259d4777c2b776c2cba134d5b6c6c124048dcb913f8881517892c49a0f7f" }
-macos-x64 = { url = "https://julialang-s3.julialang.org/bin/mac/x64/1.13/julia-1.13.1-mac64.tar.gz", checksum = "sha256:3e1930346b14443d9b7a63a0290158c030364efcfc352c9c01e9ddd64f03307d" }
-windows-x64 = { url = "https://julialang-s3.julialang.org/bin/winnt/x64/1.13/julia-1.13.1-win64.tar.gz", checksum = "sha256:06d950b97fc99b518d11b0f53c0172bdb762a9309c8bfc8210e50cb47c83af22" }
+linux-arm64 = { url = "https://julialang-s3.julialang.org/bin/linux/aarch64/1.13/julia-1.13.4-linux-aarch64.tar.gz", checksum = "sha256:d1814cb51e49a1ecd0c95ff0e4ac267ec5ddaba051f5eed2d866d55e40274de5" }
+linux-x64 = { url = "https://julialang-s3.julialang.org/bin/linux/x64/1.13/julia-1.13.4-linux-x86_64.tar.gz", checksum = "sha256:cf1658f13b91facccd57d41464d7125a0e48a1d24f49062d71532d04d4ec4130" }
+macos-arm64 = { url = "https://julialang-s3.julialang.org/bin/mac/aarch64/1.13/julia-1.13.4-macaarch64.tar.gz", checksum = "sha256:8e58a1993ecbadb9a762a987eefa4e484b364a8560349609cc05e93287b9a8fe" }
+macos-x64 = { url = "https://julialang-s3.julialang.org/bin/mac/x64/1.13/julia-1.13.4-mac64.tar.gz", checksum = "sha256:c84de0fcb4268841f296fd56c47c27383d81358033428389b0d1882b110b9bcd" }
+windows-x64 = { url = "https://julialang-s3.julialang.org/bin/winnt/x64/1.13/julia-1.13.4-win64.tar.gz", checksum = "sha256:0040faa2b4599745dcd129bb1b99e607082240dd1df18149eee02a74490f5188" }
 
 [tasks."julia:install"]
 description = "Install the packages pinned by the workspace Manifest.toml"
@@ -21,7 +21,7 @@ run = '''julia --project=. -e 'using Pkg; Pkg.is_manifest_current(".") === true 
 
 [tasks."julia:update"]
 description = "Re-resolve and upgrade the workspace Manifest.toml"
-run = "julia --project=. -e 'using Pkg; Pkg.update()'"
+run = "julia --project=. -e 'using Pkg; Pkg.update(workspace = true)'"
 
 [tasks."julia:fmt"]
 description = "Format Julia source with Runic"

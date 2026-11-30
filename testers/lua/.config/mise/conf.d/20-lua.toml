@@ -1,7 +1,7 @@
 [tools]
-lua = "5.4.8"
-lua-language-server = "3.18.2"
-stylua = "2.5.2"
+lua = "5.4.9"
+lua-language-server = "3.19.2"
+stylua = "2.6.0"
 
 [tasks."lua:install"]
 description = "Install Lua project lint/test tooling"

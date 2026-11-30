@@ -237,7 +237,7 @@ run_format_tests() {
     "$scratch_dir/formatted-twice.c"
   cmp "$scratch_dir/formatted.c" "$scratch_dir/formatted-twice.c" ||
     fail "clang-format output is not idempotent"
-  expect_failure_containing "wrong clang-format version" "clang-format 22.1.8 is required" \
+  expect_failure_containing "wrong clang-format version" "clang-format 23.1.6 is required" \
     "$scratch_dir/wrong-format-version.log" \
     env C_CLANG_FORMAT=/usr/bin/true "$ROOT/c-format.sh" check "$ROOT"
 
@@ -311,7 +311,7 @@ EOF
     env C_CLANG_TIDY=clang-tidy-does-not-exist \
     "$ROOT/c-quality.sh" hard "$ROOT" "$positive_build"
   expect_failure_containing "wrong clang-tidy version or executable" \
-    "clang-tidy 22.1.8 is required" "$scratch_dir/wrong-tidy.log" \
+    "clang-tidy 23.1.6 is required" "$scratch_dir/wrong-tidy.log" \
     env C_CLANG_TIDY=clangd \
     "$ROOT/c-quality.sh" hard "$ROOT" "$positive_build"
   mkdir "$zero_build"

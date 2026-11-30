@@ -1,4 +1,4 @@
-# Presentation contract for clang-format 22.1.8. Formatting is never semantic
+# Presentation contract for clang-format 23.1.6. Formatting is never semantic
 # evidence; standards-tests/format owns the representative golden layout.
 BasedOnStyle: LLVM
 Language: Cpp

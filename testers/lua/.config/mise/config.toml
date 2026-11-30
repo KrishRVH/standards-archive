@@ -1,13 +1,13 @@
 # Copy to .config/mise/config.toml, and tasks/hygiene to .config/mise/tasks/hygiene.
 
-min_version = "2026.6.12"
+min_version = "2026.11.16"
 
 [settings]
 lockfile = true
 
 [tools]
 gitleaks = "8.30.1"
-syft = "1.49.0"
+syft = "1.57.2"
 
 [tasks.secrets]
 description = "Scan the working tree for secrets"

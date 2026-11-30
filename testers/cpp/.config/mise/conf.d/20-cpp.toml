@@ -1,7 +1,7 @@
 [tools]
-"github:llvm/llvm-project" = { version = "22.1.8", version_prefix = "llvmorg-" }
-clang-format = "22.1.8"
-cmake = "4.4.0"
+"github:llvm/llvm-project" = { version = "23.1.6", version_prefix = "llvmorg-" }
+clang-format = "23.1.6"
+cmake = "4.5.1"
 ninja = "1.13.2"
 
 [tasks."cpp:fmt"]
@@ -28,7 +28,7 @@ run = "./cpp-build.sh portability"
 
 [tasks."cpp:msvc"]
 description = "Build with clang-cl against the MSVC CRT and Windows SDK"
-tools = { "conda:clang" = "22.1.8", "conda:lld" = "22.1.8", "conda:llvm-tools" = "22.1.8", "github:Jake-Shadle/xwin" = "0.10.0" }
+tools = { "conda:clang" = "23.1.6", "conda:lld" = "23.1.6", "conda:llvm-tools" = "23.1.6", "github:Jake-Shadle/xwin" = "0.10.0" }
 run = "./cpp-build.sh msvc"
 
 [tasks."cpp:standards"]

@@ -164,7 +164,7 @@ Linux. It downloads the pinned MSVC CRT and Windows SDK with
 `${XDG_CACHE_HOME:-~/.cache}/xwin`, outside the project, then builds with
 `clang-cl` and `lld-link` through `msvc-xwin.cmake`. The task installs its own
 LLVM and xwin tools, about 350 MiB to download and 1.7 GiB on disk; the CRT and
-SDK add about 320 MiB to download and 630 MiB on disk. Downloading them accepts
+SDK add about 300 MiB to download and 660 MiB on disk. Downloading them accepts
 [Microsoft's license](https://go.microsoft.com/fwlink/?LinkId=2086102), so the
 task runs only when `XWIN_ACCEPT_LICENSE=true`.
 

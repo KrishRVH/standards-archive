@@ -67,7 +67,7 @@ theorem, keyed by module and contract. Each entry needs a comment that says why.
 def uniquenessExemptions : List (Name × Name) := []
 
 /-- Dependencies the Lake manifest may contain. Each is pinned to a full commit. -/
-def allowedPackages : List String := ["batteries", "plausible", "lean4export", "lean4lean"]
+def allowedPackages : List String := ["batteries", "plausible", "lean4lean"]
 
 /-- Maximum line length in owned source, matching Mathlib. -/
 def maxLineLength : Nat := 100

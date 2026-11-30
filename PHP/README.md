@@ -3,7 +3,7 @@
 Copy these files into a Composer project and replace `vendor/project`, package
 metadata, namespaces, and source/test paths with the real project values.
 
-This PHP 8.5 baseline combines PHPUnit, PHPStan, Rector, PHPCS/Slevomat, PHPMD
+This PHP 8.6 baseline combines PHPUnit, PHPStan, Rector, PHPCS/Slevomat, PHPMD
 maintainability checks, ShipMonk dependency analysis, Composer audit, and Roave
 security advisories. Split out or remove slower tools when that set is broader
 than the project's risk or lifecycle warrants.
@@ -34,15 +34,16 @@ normalization verification, strict Composer validation, a Rector dry run,
 lint/static analysis, tests, dependency hygiene, and Composer audit.
 
 Rector derives its PHP upgrade set from Composer's PHP requirement, then
-applies the code-quality, dead-code, early-return, type-declaration, and
-privatization prepared sets. It also imports names and removes unused imports.
+applies the code-quality (with its early-return rules), dead-code,
+type-declaration, and privatization prepared sets. It also imports names and
+removes unused imports.
 The defaults keep parallel execution enabled and cache outside the repository.
 
 PHPStan owns static type and correctness analysis; PHPCS/Slevomat owns style.
 PHPMD is limited to source maintainability concerns such as complexity,
 oversized methods and classes, coupling, and high-signal clean-code hazards.
-Its Composer script hides the PHP deprecation notices that PHPMD's own source
-raises under PHP 8.5.
+Its Composer script hides the PHP notices and deprecations that PHPMD and
+PDepend raise under PHP 8.6; violations still fail the script.
 ShipMonk is the sole default dependency-hygiene tool because one pass covers
 unused dependencies, shadow or transitive dependencies, and
 `require`/`require-dev` placement.

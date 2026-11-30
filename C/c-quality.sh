@@ -10,7 +10,7 @@ readonly BUILD_DIR="${3:-$SOURCE_ROOT/build/clang-fast}"
 readonly JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2> /dev/null || nproc 2> /dev/null || echo 4)}"
 readonly CLANG_TIDY="${C_CLANG_TIDY:-clang-tidy}"
 readonly RUN_CLANG_TIDY="${C_RUN_CLANG_TIDY:-run-clang-tidy}"
-readonly REQUIRED_VERSION="22.1.8"
+readonly REQUIRED_VERSION="23.1.6"
 
 fail() {
   printf '[FAIL] %s\n' "$*" >&2

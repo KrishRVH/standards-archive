@@ -8,17 +8,19 @@ LAKE_CACHE_DIR = ""
 # panic in the build, the audit, the tests, and the exporter fatal instead.
 LEAN_ABORT_ON_PANIC = "1"
 
+# The Lean toolchain bundles an older nanoda_bin; tools listed first come first
+# on the path, so the pinned nanoda build must stay above the Lean toolchain.
+[tools]
+rust = "1.100.1"
+"cargo:https://github.com/ammkrn/nanoda_lib" = "rev:7aa17cf6d5aca6a298db935f5a317076db2d1e25"
+
 [tools."http:lean"]
-version = "4.34.1"
+version = "4.36.0"
 url = 'https://github.com/leanprover/lean4/releases/download/v{{ version }}/lean-{{ version }}-{{ os(macos="darwin") }}{{ arch(x64="", arm64="_aarch64") }}.tar.zst'
 checksum_url = "https://api.github.com/repos/leanprover/lean4/releases/tags/v{{ version }}"
 checksum_expr = 'filter(fromJSON(body).assets, { #.name == filename })[0].digest'
 strip_components = 1
 bin_path = "bin"
-
-[tools]
-rust = "1.94.0"
-"cargo:https://github.com/ammkrn/nanoda_lib" = "rev:3a2407216ee84a75f9e1aead6803d0578be06ae7"
 
 [tasks."lean:build"]
 description = "Check Lean source rules, then build every target with warnings as errors"

@@ -1,7 +1,7 @@
 ///|
 /// A count that never drops below zero.
 pub struct Counter {
-  value : Int
+  value : Int32
 }
 
 ///|
@@ -10,7 +10,7 @@ pub fn Counter::new() -> Counter {
 }
 
 ///|
-pub fn Counter::value(self : Counter) -> Int {
+pub fn Counter::value(self : Counter) -> Int32 {
   self.value
 }
 

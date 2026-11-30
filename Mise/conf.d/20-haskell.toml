@@ -3,9 +3,9 @@ HASKELL_GHC_VERSION = "9.14.1"
 
 [tools]
 ghcup = "0.2.6.2"
-cabal = "3.16.1.0"
+cabal = "3.18.2.0"
 hlint = "3.10"
-ormolu = "0.8.1.1"
+ormolu = "0.9.0.0"
 
 [tasks."haskell:install"]
 description = "Install the pinned Haskell compiler and initialize the Cabal package index"

@@ -5,13 +5,13 @@
 # check.
 set -eu
 
-kernel_roots="ProjectName ProjectNameMain ProjectNameTests"
-# lean4lean takes a module prefix and allows --fresh only for a prefix that
-# names a single module.
-lean4lean_prefixes="ProjectName ProjectNameMain ProjectNameTests ProjectNameAudit"
+# The audit tool's root imports every audit module.
+kernel_roots="ProjectName ProjectNameMain ProjectNameTests ProjectNameAudit"
+# lean4lean allows --fresh only for a module prefix that names one module.
 lean4lean_fresh_roots="ProjectNameMain ProjectNameTests"
+owned_sources="ProjectName.lean ProjectName ProjectNameMain.lean ProjectNameTests.lean ProjectNameAudit.lean ProjectNameAudit"
 shaken_roots="ProjectName ProjectNameMain ProjectNameTests"
-targets="ProjectName project_name project_name_tests project_name_audit lean4export lean4lean"
+targets="ProjectName project_name project_name_tests project_name_audit lean4lean"
 
 # Owned build outputs whose bytes must not depend on the build directory, the
 # network, or the home directory.
@@ -31,7 +31,7 @@ nanoda_check() {
     exit 1
   fi
   # shellcheck disable=SC2046 # one argument per declaration name
-  lake exe lean4export ProjectName ProjectNameMain -- $(cat "$workdir/$role.names") > "$workdir/$role.ndjson"
+  lake env leanexport ProjectName ProjectNameMain -- $(cat "$workdir/$role.names") > "$workdir/$role.ndjson"
   cat > "$workdir/$role.json" << CONFIG
 {
   "export_file_path": "$workdir/$role.ndjson",
@@ -73,23 +73,35 @@ case "${1:-}" in
     ;;
   kernel)
     # Replay every declaration the roots reach, from the prelude up, through the
-    # kernel again; then the audit tool's own declarations. The audit proves the
-    # roots import every owned module.
+    # kernel built with a hardened allocator. The audit proves the roots import
+    # every owned module.
     for root in $kernel_roots; do
-      lake env leanchecker --fresh "$root"
+      lake env leanchecker-paranoid --fresh "$root"
     done
-    # shellcheck disable=SC2046 # one argument per module
-    lake env leanchecker $(find ProjectNameAudit.lean ProjectNameAudit -name '*.lean' | sed 's|\.lean$||; s|/|.|g' | LC_ALL=C sort)
-    # Replay again in lean4lean: every owned module over its imports, then the
-    # executable and test roots from the prelude up.
-    for prefix in $lean4lean_prefixes; do
-      lake exe lean4lean "$prefix"
+    # Replay again in lean4lean: every owned module without submodules over its
+    # imports, then the executable and test roots from the prelude up. lean4lean
+    # takes a module prefix, so a module with submodules cannot be replayed
+    # alone, and the pinned lean4lean and leanchecker exit 139 when one process
+    # replays several modules over their imports.
+    # shellcheck disable=SC2086 # one path per owned source root
+    for source in $(find $owned_sources -name '*.lean' | LC_ALL=C sort); do
+      if [ ! -d "${source%.lean}" ]; then
+        lake exe lean4lean "$(echo "${source%.lean}" | tr / .)"
+      fi
     done
     for root in $lean4lean_fresh_roots; do
       lake exe lean4lean --fresh "$root"
     done
+    # Export the default targets in a sandbox and replay the export through
+    # every checker that ships with Lean, including the verified con-leche.
+    lake check --paranoid
     ;;
   nanoda)
+    # The toolchain bundles an older nanoda; the pinned build must come first.
+    if [ "$(command -v nanoda_bin)" = "$(dirname "$(command -v lean)")/nanoda_bin" ]; then
+      echo "nanoda_bin resolves to the toolchain's copy, not the pinned build" >&2
+      exit 1
+    fi
     workdir="$(mktemp -d)"
     trap 'rm -rf "$workdir"' EXIT
     nanoda_check library '"propext", "Quot.sound"' "$workdir"

@@ -1,7 +1,7 @@
 [tools]
-bun = "1.4.2"
+bun = "1.4.5"
 lychee = "0.24.2"
-typos = "1.48.0"
+typos = "1.52.2"
 
 [tasks."md:install"]
 description = "Install Bun-managed Markdown/MDX dependencies"

@@ -1,11 +1,11 @@
-# Silk emits LLVM 22 bitcode and links through Clang. With no ld.lld beside the
-# pinned Clang, links use the GNU ld from Clang's own conda prefix.
+# Silk emits LLVM 22 bitcode and links through Clang 22 or later. With no ld.lld
+# beside the pinned Clang, links use the GNU ld from Clang's own conda prefix.
 [tools]
-"conda:clang" = "22.1.8"
+"conda:clang" = "23.1.6"
 # Every Silk release is a prerelease, which mise lists only with prerelease set.
 # Keep silk.toml's silk-version equal to this pin: the silk tool runs the release
 # that silk.toml selects and fails when that release is not installed.
-"github:silk-lang/silk" = { version = "0.1.0-dev.62+9017bb26660b", prerelease = true }
+"github:silk-lang/silk" = { version = "0.1.0-dev.109+17bfab96ada9", prerelease = true }
 
 [tasks."silk:fmt"]
 description = "Format Silk source and silk.toml"

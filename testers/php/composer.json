@@ -9,21 +9,21 @@
     }
   ],
   "require": {
-    "php": ">=8.5"
+    "php": ">=8.6"
   },
   "require-dev": {
-    "ergebnis/composer-normalize": "^2.52.0",
-    "phpmd/phpmd": "^2.15.0",
+    "ergebnis/composer-normalize": "^2.59.0",
+    "phpmd/phpmd": "^3.0.0",
     "phpstan/extension-installer": "^1.4.3",
-    "phpstan/phpstan": "^2.2.6",
-    "phpstan/phpstan-phpunit": "^2.0.18",
-    "phpstan/phpstan-strict-rules": "^2.0.12",
-    "phpunit/phpunit": "^13.2.6",
-    "rector/rector": "^2.5.8",
+    "phpstan/phpstan": "^2.3.7",
+    "phpstan/phpstan-phpunit": "^2.1.5",
+    "phpstan/phpstan-strict-rules": "^2.1.2",
+    "phpunit/phpunit": "^13.4.8",
+    "rector/rector": "^2.9.2",
     "roave/security-advisories": "dev-latest",
     "shipmonk/composer-dependency-analyser": "^1.8.4",
-    "slevomat/coding-standard": "^8.31.0",
-    "squizlabs/php_codesniffer": "^4.0.1"
+    "slevomat/coding-standard": "^8.32.0",
+    "squizlabs/php_codesniffer": "^4.0.4"
   },
   "autoload": {
     "psr-4": {
@@ -56,7 +56,7 @@
     "normalize:check": "composer normalize --dry-run --diff",
     "phpcbf": "phpcbf",
     "phpcs": "phpcs",
-    "phpmd": "php -d error_reporting='E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED' vendor/bin/phpmd src text phpmd.xml",
+    "phpmd": "php -d error_reporting='E_ALL & ~E_NOTICE & ~E_DEPRECATED & ~E_USER_DEPRECATED' vendor/bin/phpmd analyze src --format text --ruleset phpmd.xml --no-progress",
     "phpstan": "phpstan analyse --memory-limit=512M",
     "rector": "rector process",
     "rector:check": "rector process --dry-run",

@@ -53,7 +53,9 @@ translation_units="$(sed -nE 's/^Running clang-tidy in [0-9]+ threads for ([0-9]
 note "clang-tidy passed on $translation_units translation units."
 
 # clangd parses each header on its own with interpolated compile flags, so a
-# header that is not self-contained fails at its own declarations.
+# header that is not self-contained fails at its own declarations. Per-token
+# location checks are off: they exercise editor tweaks such as DefineOutline,
+# which fail without an index that names an implementation file.
 headers=()
 while IFS= read -r -d '' header; do
   headers+=("$header")
@@ -61,6 +63,6 @@ done < <(list_headers)
 note "clangd: $(clangd --version | head -n 1)"
 for header in "${headers[@]}"; do
   clangd --background-index=false --clang-tidy --enable-config --log=error \
-    --compile-commands-dir="$BUILD_DIR" --check="$header"
+    --check-locations=false --compile-commands-dir="$BUILD_DIR" --check="$header"
 done
 note "clangd parsed ${#headers[@]} headers."

@@ -49,9 +49,9 @@ analyzer, formatter, or compilation database is missing.
 
 | Combination                                 | Claim                                                                               |
 | ------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Linux x86-64, hosted ISO C99, Clang 22.1.8  | Native mandatory build, test, ASan/UBSan, analyzer, install, static/shared consumer |
-| Linux x86-64, hosted ISO C99, GCC 15.2.0    | Extended compiler build and native tests                                            |
-| Linux/glibc, POSIX.1-2008, Clang 22.1.8     | Compile/link plus file-offset and monotonic-clock runtime regressions               |
+| Linux x86-64, hosted ISO C99, Clang 23.1.6  | Native mandatory build, test, ASan/UBSan, analyzer, install, static/shared consumer |
+| Linux x86-64, hosted ISO C99, GCC 16.2.0    | Extended compiler build and native tests                                            |
+| Linux/glibc, POSIX.1-2008, Clang 23.1.6     | Compile/link plus file-offset and monotonic-clock runtime regressions               |
 | MinGW-w64 GCC 13.0.0/MSVCRT, `win32`        | Exploratory Win32 API compile/link only; not native Windows support                 |
 | MSVC, clang-cl, AppleClang, CompCert        | Unsupported by strict profiles; no C99/support claim                                |
 | musl, 32-bit ABIs, freestanding, other OSes | Unverified until a named profile and continuously run fixtures are added            |
@@ -136,13 +136,13 @@ fails when the selected configuration registers no tests.
 
 ## Policy files
 
-- `.clang-format` is a presentation contract for clang-format 22.1.8. The
+- `.clang-format` is a presentation contract for clang-format 23.1.6. The
   golden fixture covers declarations, definitions, calls, nested expressions,
   conditions, initializers, casts, preprocessing, comments, macros, and C
   function pointers.
 - `.clang-tidy` names only checks backed by direct positive and negative
-  evidence. `hard-checks.txt` records the 25 checks resolved by clang-tidy
-  22.1.8, including analyzer-engine dependencies; drift fails. Unseeded checks
+  evidence. `hard-checks.txt` records the 24 checks resolved by clang-tidy
+  23.1.6, including analyzer-engine dependencies; drift fails. Unseeded checks
   remain advisory even when their names sound security-related.
 - `.clang-tidy-advisory` names context-sensitive checks and
   `.clang-tidy-advisory-baseline` ratchets their normalized finding count.

@@ -41,7 +41,7 @@ under `/mise`, enables strict lockfile mode, and runs `mise install` followed
 by `mise run standards:check`. The companion mise fragment pins the Dagger CLI.
 
 The module's `packageManager` pins npm 11: npm 12 supports Node.js 24 only from
-24.15.0, and the Dagger 0.21.11 TypeScript runtime runs the module on its
+24.15.0, and the Dagger 0.21.12 TypeScript runtime runs the module on its
 default `node:24.13.1-alpine` image.
 
 Known generated and dependency paths, secret-bearing `.env` files, `.git`, and

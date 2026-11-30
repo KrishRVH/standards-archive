@@ -2,7 +2,7 @@
     .name = .project_name,
     .version = "0.1.0",
     .fingerprint = 0x67b2b61e835aaaa3,
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{},
     .paths = .{
         "README.md",

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Check or test a Silk package, failing on what the Silk tools report but exit
-# zero for: compiler warnings, documentation links that name no declaration,
-# source modules that no root reaches, and warnings in documentation examples.
-# Silk checks, tests, and documents only the modules it reaches by imports from
-# the root module and the exported modules, so an unreached module is never
-# type-checked and its tests never run.
+# Check or test a Silk package. Silk fails on compiler and example warnings
+# itself; lint also fails on what the Silk tools report but exit zero for:
+# documentation links that name no declaration and source modules that no root
+# reaches. Silk checks, tests, and documents only the modules it reaches by
+# imports from the root module and the exported modules, so an unreached module
+# is never type-checked and its tests never run.
 set -eu
 
 usage() {
@@ -17,32 +17,21 @@ case "${1:-}" in
   *) usage ;;
 esac
 
-report="$(mktemp)"
-trap 'rm -f "$report"' EXIT
-
 if [ "$mode" = test ]; then
   # An unchanged rerun otherwise reports earlier passing results.
   silk test --no-cache
-  # Example results go to standard output and example diagnostics to standard
-  # error, which a passing run leaves empty.
-  if ! silk doctest 2> "$report" || [ -s "$report" ]; then
-    cat "$report" >&2
-    echo "silk:test found failing or warning documentation examples" >&2
-    exit 1
-  fi
+  silk doctest
   exit 0
 fi
 
+report="$(mktemp)"
 documentation="$(mktemp)"
 inputs="$(mktemp)"
 sources="$(mktemp)"
 trap 'rm -f "$report" "$documentation" "$inputs" "$sources"' EXIT
 status=0
 
-# Without progress rows, a clean check writes nothing. Errors exit nonzero and
-# warnings exit zero, so any output fails.
-if ! silk check --progress never > "$report" 2>&1 || [ -s "$report" ]; then
-  cat "$report" >&2
+if ! silk check --progress never; then
   echo "silk:lint found compiler diagnostics" >&2
   status=1
 fi

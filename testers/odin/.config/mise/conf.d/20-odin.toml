@@ -1,6 +1,6 @@
 [tools]
-clang = { version = "22.1.8", os = ["linux"] }
-odin = "dev-2026-07a"
+clang = { version = "23.1.6", os = ["linux"] }
+odin = "dev-2026-11a"
 
 [tools."http:odinfmt"]
 version = "nightly"
@@ -19,7 +19,16 @@ run = [{ task = "odin:lint" }]
 
 [tasks."odin:fmt:update"]
 description = "Refresh the odinfmt nightly lock and force-reinstall it"
+# mise lock keeps an existing entry's checksum, so the stale nightly entry goes first.
 run = [
+  '''
+  set -eu
+  lock=.config/mise/mise.lock
+  tmp="$(mktemp)"
+  trap 'rm -f "$tmp"' EXIT
+  awk '/^\[/ { skip = index($0, "\"http:odinfmt\"") > 0 } !skip' "$lock" > "$tmp"
+  cat "$tmp" > "$lock"
+  ''',
   "mise lock http:odinfmt",
   "mise install --force --locked http:odinfmt@nightly",
 ]

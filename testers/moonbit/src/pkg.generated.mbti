@@ -7,12 +7,12 @@ package "owner/project_name"
 
 // Types and methods
 pub struct Counter {
-  value : Int
+  value : Int32
 }
 pub fn Counter::decrement(Self) -> Self?
 pub fn Counter::increment(Self) -> Self
 pub fn Counter::new() -> Self
-pub fn Counter::value(Self) -> Int
+pub fn Counter::value(Self) -> Int32
 
 // Type aliases
 

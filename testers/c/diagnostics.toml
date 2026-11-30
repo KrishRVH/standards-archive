@@ -19,7 +19,7 @@ rationale = "The declared language contract is strict C99, never an inferred GNU
 repair = "Remove the extension or introduce a separately justified profile; do not switch to gnu99."
 exception = "No local exception; a new language profile needs an explicit contract and tests."
 fixture = "standards-tests/fixtures/compile/gnu-extension.c"
-version = "CMake 4.4.0; Clang 22.1.8; GCC 15.2.0"
+version = "CMake 4.5.1; Clang 23.1.6; GCC 16.2.0"
 
 [[rule]]
 id = "C-PLATFORM-001"
@@ -47,7 +47,7 @@ rationale = "Representable public inputs must not reach undefined signed overflo
 repair = "Prove bounds before evaluation, preserve outputs on failure, and test both representable limits."
 exception = "A documented precondition is permitted only when every caller is inside the same enforceable contract; untrusted/public inputs use a checked result."
 fixture = "tests/project_tests.c; standards-tests/fixtures/runtime/allocation-size.c; analyzer/fixtures/invalid-shift.c; sanitizer/signed-overflow.c"
-version = "ISO C99 arithmetic contract; Clang/UBSan 22.1.8"
+version = "ISO C99 arithmetic contract; Clang/UBSan 23.1.6"
 
 [[rule]]
 id = "C-COMP-DECL-001"
@@ -61,7 +61,7 @@ rationale = "These diagnose C99 constraints, accidental old-style interfaces, an
 repair = "Declare the exact interface and correct the represented type mismatch."
 exception = "Generated or foreign declarations must be isolated in a target not governed by the private policy."
 fixture = "standards-tests/compiler/warning-cases.tsv and warning-fixtures.c"
-version = "Clang 22.1.8; GCC 15.2.0"
+version = "Clang 23.1.6; GCC 16.2.0"
 
 [[rule]]
 id = "C-COMP-CONV-001"
@@ -75,7 +75,7 @@ rationale = "Implicit representation changes and discarded qualifiers commonly i
 repair = "Prove the range or redesign the types; use a cast only when it records that proof rather than hiding it."
 exception = "A narrow cast may be documented beside a checked range or API invariant."
 fixture = "standards-tests/compiler/warning-cases.tsv and warning-fixtures.c"
-version = "Clang 22.1.8; GCC 15.2.0"
+version = "Clang 23.1.6; GCC 16.2.0"
 
 [[rule]]
 id = "C-COMP-FORMAT-001"
@@ -89,7 +89,7 @@ rationale = "Mismatched variadic arguments can be undefined behavior; nonliteral
 repair = "Match every conversion to the promoted argument type, use a literal format boundary, or give a real variadic wrapper a supported compiler format attribute."
 exception = "A reviewed wrapper may use the narrowest compiler-specific attribute or local suppression with an API invariant; no global disable permits an unchecked nonliteral format."
 fixture = "standards-tests/compiler/format-wrapper.c and warning-fixtures.c"
-version = "Clang 22.1.8; GCC 15.2.0"
+version = "Clang 23.1.6; GCC 16.2.0"
 
 [[rule]]
 id = "C-COMP-CONTROL-001"
@@ -103,7 +103,7 @@ rationale = "These protect local invariants and make control transfer explicit w
 repair = "Rename the binding, annotate deliberate fallthrough, or handle the enumerator explicitly."
 exception = "A switch default is not required when explicit enumerator handling provides stronger evolution diagnostics."
 fixture = "standards-tests/compiler/warning-cases.tsv and warning-fixtures.c"
-version = "Clang 22.1.8; GCC 15.2.0"
+version = "Clang 23.1.6; GCC 16.2.0"
 
 [[rule]]
 id = "C-COMP-PORT-001"
@@ -117,7 +117,7 @@ rationale = "The set rejects undeclared dialect features, unbounded automatic al
 repair = "Use declared features, bounded owned storage, explicit preprocessor tests, and one definition."
 exception = "No VLA/alloca exception in the default profile; generated code belongs in a separate target."
 fixture = "standards-tests/compiler/warning-cases.tsv, warning-fixtures.c, and common-definition-*.c"
-version = "Clang 22.1.8; GCC 15.2.0"
+version = "Clang 23.1.6; GCC 16.2.0"
 
 [[rule]]
 id = "C-COMP-CLANG-001"
@@ -131,7 +131,7 @@ rationale = "Each selected diagnostic has a C-specific defect path and was evalu
 repair = "Restore alignment/type/sequence/declaration/shift preconditions; do not cast away the warning."
 exception = "A function-pointer ABI cast requires a local platform contract and isolated adapter."
 fixture = "standards-tests/compiler/clang-flags.txt, warning-cases.tsv, and warning-fixtures.c"
-version = "Clang 22.1.8"
+version = "Clang 23.1.6"
 
 [[rule]]
 id = "C-COMP-GCC-001"
@@ -145,7 +145,7 @@ rationale = "The flags add proven GCC signal without routing unknown compilers t
 repair = "Correct the duplicated/reachable path or ownership/type invariant."
 exception = "No global disable; a demonstrated compiler false positive may use the narrowest source or target exception with a reason."
 fixture = "standards-tests/compiler/gcc-*-flags.txt, warning-cases.tsv, and warning-fixtures.c"
-version = "GCC 15.2.0"
+version = "GCC 16.2.0"
 
 [[rule]]
 id = "C-COMP-WERROR-001"
@@ -159,7 +159,7 @@ rationale = "A reviewed warning matrix is enforceable only when findings cannot 
 repair = "Fix the represented defect or document a narrow exception; do not remove Werror."
 exception = "Dependencies are not compiled under this private warning policy."
 fixture = "standards-tests/compiler/common-flags.txt, warning-cases.tsv, and run.sh run_warning_diagnostic_matrix"
-version = "Clang 22.1.8; GCC 15.2.0"
+version = "Clang 23.1.6; GCC 16.2.0"
 
 [[rule]]
 id = "C-COMP-RESOLUTION-001"
@@ -168,12 +168,12 @@ scope = "the exact mandatory Clang Debug and GCC Debug/Release invocations"
 profile = "supported compiler gates"
 severity = "hard"
 tool = "Clang diagtool show-enabled; GCC -Q --help=warnings"
-exact = ["clang-debug: 1694-line sha256 contract", "gcc-debug: 473-line sha256 contract", "gcc-release: 473-line sha256 contract"]
+exact = ["clang-debug: 1747-line sha256 contract", "gcc-debug: 547-line sha256 contract", "gcc-release: 547-line sha256 contract"]
 rationale = "Wall, Wextra, Wpedantic, Wconversion, and default-on diagnostics are groups; pinned resolution hashes prevent an upgrade or option change from silently expanding the hard set."
 repair = "Review the full resolved output and group trees, update fixtures/rationales where signal changes, then deliberately update the contract."
 exception = "A resolved member is not an autonomous rewrite order; the agent correction protocol still requires a reachable path and semantics-preserving repair."
 fixture = "standards-tests/compiler/warning-resolution.txt and run.sh verify_warning_resolution"
-version = "Clang/diagtool 22.1.8; GCC 15.2.0; LC_ALL=C"
+version = "Clang/diagtool 23.1.6; GCC 16.2.0; LC_ALL=C"
 
 [[rule]]
 id = "C-LINK-001"
@@ -187,7 +187,7 @@ rationale = "A package library that retains unresolved nonruntime symbols defers
 repair = "Link the owning dependency or correct the missing/hidden definition."
 exception = "A plugin ABI that intentionally resolves host symbols needs a separate target contract; it must not weaken ordinary libraries."
 fixture = "standards-tests/consumer static/shared package build and execution"
-version = "supported native Linux linker through Clang 22.1.8"
+version = "supported native Linux linker through Clang 23.1.6"
 
 [[rule]]
 id = "C-TIDY-BUG-001"
@@ -201,7 +201,7 @@ rationale = "Named checks have plausible C defect models but are context-sensiti
 repair = "First prove a reachable defect, then correct the concrete operation or precondition represented by the diagnostic."
 exception = "Use NOLINT(check): reason only after proving the path safe; wildcard or file-wide suppression is prohibited."
 fixture = ".clang-tidy-advisory-baseline and c-quality.sh advisory ratchet"
-version = "clang-tidy 22.1.8"
+version = "clang-tidy 23.1.6"
 
 [[rule]]
 id = "C-TIDY-MEM-001"
@@ -211,11 +211,11 @@ profile = "hard analysis"
 severity = "hard"
 tool = "Clang Static Analyzer through clang-tidy"
 exact = ["clang-analyzer-core.BitwiseShift", "clang-analyzer-core.BitwiseShift:Pedantic=true", "clang-analyzer-core.NullDereference", "clang-analyzer-core.uninitialized.UndefReturn", "clang-analyzer-unix.Malloc", "clang-analyzer-unix.Stream", "clang-analyzer-unix.Stream:Pedantic=false", "analyzer dependency closure recorded in hard-checks.txt"]
-rationale = "Only five top-level analyzer checks with seeded path defects are selected. BitwiseShift's pedantic mode diagnoses ISO undefined shifts even when a compiler commonly defines them. Stream's non-pedantic mode intentionally avoids demanding handling at every commonly unchecked stream call; the return-value policy and ownership-boundary tests own those contextual decisions. Analyzer-engine dependencies remain in the committed 25-check resolution but are not independent claims."
+rationale = "Only five top-level analyzer checks with seeded path defects are selected. BitwiseShift's pedantic mode diagnoses ISO undefined shifts even when a compiler commonly defines them. Stream's non-pedantic mode intentionally avoids demanding handling at every commonly unchecked stream call; the return-value policy and ownership-boundary tests own those contextual decisions. Analyzer-engine dependencies remain in the committed 24-check resolution but are not independent claims."
 repair = "Repair the reachable path, ownership transition, bound, initialization, or cleanup boundary."
 exception = "A path proven impossible by a higher-ranked contract may use one check-named suppression with that invariant."
 fixture = "standards-tests/analyzer/fixtures/{double-free,use-after-free,leak-on-path,null-dereference,uninitialized-read,invalid-shift,mismatched-cleanup,header source with spaces}.c"
-version = "clang-tidy 22.1.8; exact resolution in hard-checks.txt"
+version = "clang-tidy 23.1.6; exact resolution in hard-checks.txt"
 
 [[rule]]
 id = "C-TIDY-API-001"
@@ -229,7 +229,7 @@ rationale = "These checks model plausible misuse, but remain advisory until thei
 repair = "Confirm the represented API path against its normative contract before changing source."
 exception = "Platform-only code may suppress one check after documenting the exact runtime contract."
 fixture = ".clang-tidy-advisory-baseline and c-quality.sh advisory ratchet"
-version = "clang-tidy 22.1.8"
+version = "clang-tidy 23.1.6"
 
 [[rule]]
 id = "C-TIDY-RESULT-001"
@@ -243,7 +243,7 @@ rationale = "A void cast must not turn ignored failure into apparent handling; o
 repair = "Handle or propagate required failure, check at the owning boundary, or keep one cohesive best-effort operation with a reasoned check-specific suppression."
 exception = "NOLINT(cert-err33-c): reason on fatal-diagnostic or cleanup-only best effort; no bare void-cast exception."
 fixture = "standards-tests/analyzer/fixtures/fragmented-diagnostic.c and cohesive-diagnostic.c"
-version = "clang-tidy 22.1.8"
+version = "clang-tidy 23.1.6"
 
 [[rule]]
 id = "C-TIDY-BRACES-001"
@@ -257,7 +257,7 @@ rationale = "Semantic analysis handles macros and preprocessor paths more safely
 repair = "Add braces without changing the body or control flow."
 exception = "A macro definition that cannot safely be rewritten requires a named local suppression and invariant."
 fixture = "standards-tests/analyzer/fixtures/missing-braces.c"
-version = "clang-tidy 22.1.8"
+version = "clang-tidy 23.1.6"
 
 [[rule]]
 id = "C-SAN-ASAN-001"
@@ -271,7 +271,7 @@ rationale = "A seeded out-of-bounds access terminates the test process."
 repair = "Correct lifetime, ownership, or bounds; do not suppress a reachable defect."
 exception = "External-library suppressions require a narrow runtime suppression file and recorded provenance."
 fixture = "standards-tests/fixtures/sanitizer/heap-buffer-overflow.c"
-version = "Clang/ASan 22.1.8 on supported native Linux"
+version = "Clang/ASan 23.1.6 on supported native Linux"
 
 [[rule]]
 id = "C-SAN-UBSAN-001"
@@ -285,7 +285,7 @@ rationale = "Nonrecovering instrumentation makes a detected defect fail the gate
 repair = "Check the operation's preconditions before evaluating it."
 exception = "Disable one sanitizer only for an independently proven tool limitation, never for ordinary reachable code."
 fixture = "standards-tests/fixtures/sanitizer/signed-overflow.c"
-version = "Clang/UBSan 22.1.8 on supported native Linux"
+version = "Clang/UBSan 23.1.6 on supported native Linux"
 
 [[rule]]
 id = "C-FORMAT-001"
@@ -299,7 +299,7 @@ rationale = "One pinned presentation produces stable review diffs; it remains be
 repair = "Apply c-format.sh write only after behavior is established."
 exception = "clang-format off/on is allowed only for a documented table, protocol layout, or macro that the golden policy cannot preserve."
 fixture = "standards-tests/format/representative.c.in and representative.c.expected"
-version = "clang-format 22.1.8 exactly"
+version = "clang-format 23.1.6 exactly"
 
 [[rule]]
 id = "C-GATE-ANALYZER-001"
@@ -308,12 +308,12 @@ scope = "hard and advisory analysis invocations"
 profile = "analysis gates"
 severity = "hard"
 tool = "c-quality.sh"
-exact = ["compile_commands.json required", "all database entries selected as C", "one unambiguous command per source", "duplicate source commands rejected", "clang-tidy version 22.1.8", "25-check golden resolution", "run-clang-tidy over every database C translation unit"]
+exact = ["compile_commands.json required", "all database entries selected as C", "one unambiguous command per source", "duplicate source commands rejected", "clang-tidy version 23.1.6", "24-check golden resolution", "run-clang-tidy over every database C translation unit"]
 rationale = "A missing database, tool, translation unit, duplicate/ambiguous source command, or changed check resolution must not report success."
 repair = "Run clang-fast configure, install the pinned tools, or explicitly review a check-set update."
 exception = "None when the gate is invoked. clangd is editor-only and cannot substitute."
 fixture = "standards-tests/run.sh missing CDB/tool and analyzer fixtures"
-version = "clang-tidy/run-clang-tidy 22.1.8"
+version = "clang-tidy/run-clang-tidy 23.1.6"
 
 [[rule]]
 id = "C-GATE-BUILD-001"
@@ -327,7 +327,7 @@ rationale = "A green command is evidence only when the named compiler, profile, 
 repair = "Register every owned compiled target, restore the preset contract, or add the missing test; never weaken the asserted label."
 exception = "After add_subdirectory, a reviewed third-party directory may be marked with project_exclude_c_standards_directory(path, nonempty reason); the calling directory and individual owned targets cannot be exempted."
 fixture = "standards-tests/cmake/{excluded-directory,interface-target,no-tests,unregistered-target,stripped-target}; standards-tests/run.sh preset-contract attacks"
-version = "CMake/CTest 4.4.0; EXPORT_COMPILE_COMMANDS target property since CMake 3.20"
+version = "CMake/CTest 4.5.1; EXPORT_COMPILE_COMMANDS target property since CMake 3.20"
 
 [[rule]]
 id = "C-ADVISORY-001"
@@ -341,7 +341,7 @@ rationale = "Signal depends on application intent, trust boundaries, platform, o
 repair = "Review the execution path, then fix a demonstrated defect or explicitly update the reviewed baseline."
 exception = "The baseline is the exception record; increasing it requires review, rationale, and a nearby contract where applicable."
 fixture = ".clang-tidy-advisory-baseline and c-quality.sh advisory ratchet"
-version = "clang-tidy 22.1.8"
+version = "clang-tidy 23.1.6"
 
 [[rule]]
 id = "C-DISABLED-WILDCARDS-001"
@@ -355,7 +355,7 @@ rationale = "Broad families resolve 296 checks, including C++, Objective-C, OS-s
 repair = "Evaluate and name one check with a repair class and fixture before enabling it."
 exception = "No wildcard becomes hard; an exact pinned resolution is still required."
 fixture = "standards-tests/analyzer/hard-checks.txt"
-version = "clang-tidy 22.1.8"
+version = "clang-tidy 23.1.6"
 
 [[rule]]
 id = "C-DISABLED-NOISE-001"
@@ -369,7 +369,7 @@ rationale = "These are ABI/threshold noise, optimizer heuristics, valid-cleanup-
 repair = "Enable only in a project-specific profile with a demonstrated bug class and fixture."
 exception = "Project-local opt-in, never a silent template expansion."
 fixture = "documented rationale; no hard-gate claim"
-version = "Clang 22.1.8; GCC 15.2.0"
+version = "Clang 23.1.6; GCC 16.2.0"
 
 [[rule]]
 id = "C-INFORMATIONAL-001"
@@ -383,4 +383,4 @@ rationale = "Official clangd documentation states that not all clang-tidy checks
 repair = "Use editor diagnostics as leads and run the direct hard gate before claiming evidence."
 exception = "clangd never substitutes for c-quality.sh."
 fixture = "review-only role; no executable clangd gate claim"
-version = "clangd 22.1.8"
+version = "clangd 23.1.6"

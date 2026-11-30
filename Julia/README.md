@@ -64,7 +64,8 @@ mise run julia:standards:check
   package's code, such as undefined names and impossible calls.
 - `julia:test` runs `Pkg.test` with depwarns as errors and without
   re-resolving, so a test run never rewrites the manifest.
-- `julia:update` re-resolves and upgrades the manifest on purpose.
+- `julia:update` re-resolves the manifest and upgrades the packages of every
+  workspace project on purpose.
 
 The mise profile pins an exact Julia release from the official binary
 downloads with their published SHA-256 checksums, and sets

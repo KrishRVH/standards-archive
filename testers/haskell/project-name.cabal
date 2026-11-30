@@ -60,4 +60,4 @@ benchmark project-name-bench
   build-depends:
     base >= 4.20 && < 5,
     project-name,
-    tasty-bench >= 0.4 && < 0.5
+    tasty-bench >= 0.5 && < 0.6

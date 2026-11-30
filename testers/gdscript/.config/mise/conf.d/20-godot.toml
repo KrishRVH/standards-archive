@@ -2,8 +2,8 @@
 min_version = "2026.9.7"
 
 [tools]
-python = "3.14.7"
-uv = "0.12.19"
+python = "3.15.2"
+uv = "0.13.10"
 "pypi:gdtoolkit" = "4.5.0"
 
 # Godot's release binaries carry the version in their file names, and Linux also
@@ -12,7 +12,7 @@ uv = "0.12.19"
 # `v` before the version in a locked asset URL as a tag prefix, then looks for a
 # `Godot_vv...` binary that does not exist.
 [tools."github:godotengine/godot"]
-version = "4.7-stable"
+version = "4.7.2-stable"
 rename_exe = "godot"
 
 [tools."github:godotengine/godot".platforms]

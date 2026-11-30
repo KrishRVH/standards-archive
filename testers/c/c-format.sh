@@ -6,7 +6,7 @@ readonly ROOT
 readonly MODE="${1:-check}"
 readonly SOURCE_ROOT="${2:-$ROOT}"
 readonly FORMATTER="${C_CLANG_FORMAT:-clang-format}"
-readonly REQUIRED_VERSION="22.1.8"
+readonly REQUIRED_VERSION="23.1.6"
 readonly JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2> /dev/null || nproc 2> /dev/null || echo 4)}"
 
 fail() {

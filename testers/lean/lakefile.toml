@@ -13,28 +13,24 @@ linter.all = true
 linter.missingDocs = true
 
 # Every dependency is pinned to a full commit; the audit rejects anything else.
-# Batteries supplies the environment linters, Plausible the property tests,
-# lean4export the export nanoda reads, and lean4lean a third kernel. lean4lean
-# pins an older Batteries; the root's Batteries pin overrides it.
+# Batteries supplies the environment linters, Plausible the property tests, and
+# lean4lean the kernel that replays compiled modules. The exporter and the other
+# independent kernels ship with the Lean toolchain, whose bundled lean4lean
+# reads only exports.
 [[require]]
 name = "batteries"
 git = "https://github.com/leanprover-community/batteries"
-rev = "f2effa3d803fda822b1f97b806c47cf2adfbcbc2"
+rev = "b4b25a3886a16daacaf6615c2eea7170a6e8f458"
 
 [[require]]
 name = "plausible"
 git = "https://github.com/leanprover-community/plausible"
-rev = "118aa17ee84656b8bd727fef7c458ee8c833385c"
-
-[[require]]
-name = "lean4export"
-git = "https://github.com/leanprover/lean4export"
-rev = "076e8e57707e813375e8f9da8bf989799ace9680"
+rev = "054b228ce0ac61d767c6e71ba73a24728f191b72"
 
 [[require]]
 name = "lean4lean"
 git = "https://github.com/digama0/lean4lean"
-rev = "8223d223ed98661882e95d9d6a7126df7097cd76"
+rev = "23fd0341e823a332ce5df21a1897c8afcbf34471"
 
 [[lean_lib]]
 name = "ProjectName"

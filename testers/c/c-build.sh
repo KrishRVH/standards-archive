@@ -5,10 +5,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly ROOT
 readonly MODE="${1:-native}"
 readonly JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2> /dev/null || nproc 2> /dev/null || echo 4)}"
-readonly REQUIRED_CLANG_VERSION="22.1.8"
-readonly REQUIRED_GCC_VERSION="15.2.0"
+readonly REQUIRED_CLANG_VERSION="23.1.6"
+readonly REQUIRED_GCC_VERSION="16.2.0"
 readonly REQUIRED_MINGW_GCC_VERSION="13.0.0"
-readonly REQUIRED_CMAKE_VERSION="4.4.0"
+readonly REQUIRED_CMAKE_VERSION="4.5.1"
 readonly REQUIRED_NINJA_VERSION="1.13.2"
 
 fail() {

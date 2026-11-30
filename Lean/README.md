@@ -23,10 +23,13 @@ below says why and shows the evidence.
   function can meet it. Tests then check the compiled code, which the kernel
   never sees.
 - The trusted base is small and replaceable. The kernel's output is a
-  declaration list other checkers can replay. `leanchecker` replays it in the
-  reference kernel, [nanoda](https://github.com/ammkrn/nanoda_lib) in an
-  independent Rust kernel, and [lean4lean](https://github.com/digama0/lean4lean)
-  in a kernel written, and partly verified, in Lean itself.
+  declaration list other checkers can replay. `leanchecker-paranoid` replays it
+  in the reference kernel built with a hardened allocator,
+  [nanoda](https://github.com/ammkrn/nanoda_lib) in an independent Rust kernel,
+  [lean4lean](https://github.com/digama0/lean4lean) in a kernel written, and
+  partly verified, in Lean itself, and con-leche in a checker with a proof that
+  no environment it accepts holds a proof of `False`.
+
 - Escape hatches are visible to a program. `sorry`, `native_decide`, axioms,
   `partial`, `unsafe`, `implemented_by`, and `@[extern]` all leave marks in the
   compiled environment, so a metaprogram can reject them mechanically instead
@@ -53,7 +56,7 @@ The layout follows Lake's conventions:
   each one fixes its function's behavior, but only review shows they say the
   right thing.
 - `ProjectNameMain.lean`: the executable. Its root is not named `Main`:
-  lean4export ships a `Main` module, and a dependency module of the same name
+  lean4lean ships a `Main` module, and a dependency module of the same name
   would shadow it. The audit rejects any owned module that resolves outside the
   project's build output.
 - `ProjectNameTests.lean`: kernel `decide` examples, plus a runtime test
@@ -81,7 +84,8 @@ mise run lean:standards:check
 `mise install` builds nanoda from its pinned commit, and the first build
 clones the pinned Lake dependencies. After that the gate needs no network, and
 `lean:reproduce` proves it. The gate runs on Linux: the offline rebuild uses
-`unshare` for a network-less user namespace.
+`unshare` for a network-less user namespace, and `lake check` needs
+[bubblewrap](https://github.com/containers/bubblewrap) installed.
 
 ## Guards
 
@@ -95,9 +99,9 @@ and fails unless the check reports the `#eval` instead of running it.
 
 Toolchain and dependencies:
 
-- Lean 4.34.1 is pinned by its GitHub release digest. It is a patch release
-  with three memory-safety fixes; its release notes say two of them close
-  use-after-free paths that could be extended into a proof of `False`.
+- Lean 4.36.0 is pinned by its GitHub release digest. The release bundles
+  `leanexport` and the independent checkers that `lake check --paranoid` runs.
+
 - `lean-toolchain` must name exactly the running compiler.
 - Every Lake dependency must be on the audit allowlist, come from an https
   GitHub URL, and be pinned to a full commit hash in both `lakefile.toml` and
@@ -211,15 +215,22 @@ Tests:
 
 Independent kernels, from `lean:kernel`:
 
-- `leanchecker --fresh` replays every declaration the library, executable, and
-  test roots reach, from the prelude up, in the reference kernel. The audit
-  tool's own declarations are replayed too.
-- lean4lean replays every owned module, and replays the executable and test
-  roots fresh from the prelude.
-- lean4export writes the written library and executable declarations, with
-  everything they depend on, and nanoda checks the export with its own
-  kernel. The library export may use only `propext` and `Quot.sound`; the
-  executable export also permits `Classical.choice`.
+- `leanchecker-paranoid --fresh` replays every declaration the library,
+  executable, test, and audit roots reach, from the prelude up, in the
+  reference kernel built with a hardened allocator.
+- lean4lean, built from its pinned commit, replays every owned module that has
+  no submodules over its imports, and replays the executable and test roots
+  fresh from the prelude.
+- `lake check --paranoid` builds the default targets in a bubblewrap sandbox,
+  exports them, and replays the export through every checker bundled with
+  Lean: `leanchecker-paranoid`, lean4lean, nanoda, con-leche, and con-ron. It
+  fails on any axiom outside `propext`, `Quot.sound`, and `Classical.choice`.
+- `leanexport` writes the written library and executable declarations, with
+  everything they depend on, and nanoda, built from its pinned commit, checks
+  the export with its own kernel. The library export may use only `propext`
+  and `Quot.sound`; the executable export also permits `Classical.choice`.
+  The toolchain bundles an older nanoda, so the pinned tools come first on the
+  path, and the step fails if `nanoda_bin` resolves to the bundled copy.
 
 Reproducibility, from `lean:reproduce`: the project is copied to a fresh
 directory with dependency sources but no build output, rebuilt with no network
@@ -271,10 +282,20 @@ profile:
 - `#guard`: `lake shake` does not count the compile-time evaluation `#guard`
   needs, and reports its `meta import` as unused. The tests use `decide`
   examples, checked by the kernel, and the runtime test executable instead.
-- lean4lean `--fresh` on the library root: lean4lean treats a module argument
-  as a prefix and allows `--fresh` only when the prefix names one module, so
-  the library is replayed module by module over its imports, while
-  `leanchecker --fresh` replays it from the prelude.
+- lean4lean or `leanchecker` replay of a module with submodules over its
+  imports: both treat a module argument as a prefix, and the pinned versions
+  exit 139 when one process replays several modules. Each module without
+  submodules is replayed alone, and `leanchecker-paranoid --fresh` replays
+  every root, with all its submodules, from the prelude. So lean4lean does not
+  replay the declarations of a root with submodules, such as the audit root;
+  the reference kernel does.
+- The toolchain's bundled lean4lean on compiled modules: it reads only exports,
+  and rejects the toolchain's own `.olean` files with an incompatible header,
+  so the olean replay uses lean4lean built from its pinned commit.
+- Replaying the test and audit roots through `lake check --paranoid`: their
+  exports hold most of Lean, and each takes the bundled checkers more than ten
+  minutes. `leanchecker-paranoid --fresh` and lean4lean replay them instead.
+
 - Mathlib: its style linters, including the one for non-terminal `simp`, live
   in Mathlib, which would add hundreds of modules to every build. The audit
   enforces a stricter rule directly: every simplifier call uses `only`.

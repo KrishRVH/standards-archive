@@ -7,11 +7,12 @@ ceremonial. The best starting points are the official
 [current documentation](https://www.roc-lang.org/docs/main/) and
 [tutorial](https://www.roc-lang.org/tutorial).
 
-Roc is not ready for a 0.1 release. Its project conventions, tooling, and
-compatibility promises are therefore less settled than those of the other
-languages in this catalog. This profile is a small, reproducible way to explore
-the language, not a claim that its ecosystem has converged. The compiler,
-syntax, standard library, and recommended project shape may all change.
+Roc 0.1.0 is the language's first numbered release, and Roc remains pre-1.0.
+Its project conventions, tooling, and compatibility promises are less settled
+than those of most languages in this catalog. This profile is a small,
+reproducible way to explore the language, not a claim that its ecosystem has
+converged. The compiler, syntax, standard library, and recommended project
+shape may all change between releases.
 
 ## Why Roc Is Here
 
@@ -29,7 +30,7 @@ Roc earns a place here through a few unusually thoughtful choices:
   data-model compromises of a higher-level virtual machine.
 
 Its most distinctive feature is the
-[application and platform architecture](https://www.roc-lang.org/platforms).
+[application and platform architecture](https://www.roc-lang.org/docs/main/langref/platforms/).
 Every application chooses exactly one platform, and that platform supplies the
 application's I/O primitives, memory-management strategy, and host integration.
 The application author sees a Roc API; the platform's host can be implemented
@@ -41,7 +42,7 @@ and links both into one executable. The host starts the process and decides
 when to call the Roc application. Domain logic and runtime capabilities are
 therefore separated by the architecture itself, with consequences for
 portability, security, embedding, and domain-specific performance. That
-experiment is why Roc belongs in this catalog before 0.1.
+experiment is why Roc belongs in this catalog before 1.0.
 
 ## Baseline
 
@@ -65,7 +66,7 @@ mise run roc:test
 mise run roc:standards:check
 ```
 
-The mise profile pins an immutable compiler nightly so this repository can
+The mise profile pins an exact compiler release so this repository can
 reproduce its checks. The executable configuration and committed lockfile are
 the source of truth for that operational detail. Formatting, static checks,
 and top-level `expect` tests use the compiler directly, without adding a
@@ -79,7 +80,7 @@ conventions emerge.
 These generic defaults stay out on purpose:
 
 - A floating installer or `latest` URL: it can change without a reviewed
-  configuration diff, and an exact immutable tag with digests exists.
+  configuration diff, and exact release tags publish asset digests.
 - A headerless Echo app: it is a compiler convenience platform with one output
   operation, not a reusable package boundary.
 - An external platform: I/O requirements are project-specific. Add one when an

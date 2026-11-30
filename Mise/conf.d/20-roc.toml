@@ -1,14 +1,14 @@
-[tools."http:roc"]
-version = "nightly-2026-July-15-c2d30e8"
-checksum_url = "https://api.github.com/repos/roc-lang/nightlies/releases/tags/{{ version }}"
-checksum_expr = 'filter(fromJSON(body).assets, { #.name == filename })[0].digest'
+# Roc release archives also hold source and WebAssembly builds, so each
+# platform names its compiler asset.
+[tools."github:roc-lang/roc"]
+version = "0.1.0"
 
-[tools."http:roc".platforms]
-linux-arm64 = { url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-July-15-c2d30e8/roc_nightly-linux_arm64-2026-07-15-c2d30e8.tar.gz" }
-linux-x64 = { url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-July-15-c2d30e8/roc_nightly-linux_x86_64-2026-07-15-c2d30e8.tar.gz" }
-macos-arm64 = { url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-July-15-c2d30e8/roc_nightly-macos_apple_silicon-2026-07-15-c2d30e8.tar.gz" }
-macos-x64 = { url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-July-15-c2d30e8/roc_nightly-macos_x86_64-2026-07-15-c2d30e8.tar.gz" }
-windows-x64 = { url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-July-15-c2d30e8/roc_nightly-windows_x86_64-2026-07-15-c2d30e8.zip" }
+[tools."github:roc-lang/roc".platforms]
+linux-arm64 = { asset_pattern = "roc-linux_arm64-*.tar.gz" }
+linux-x64 = { asset_pattern = "roc-linux_x86_64-*.tar.gz" }
+macos-arm64 = { asset_pattern = "roc-macos_apple_silicon-*.tar.gz" }
+macos-x64 = { asset_pattern = "roc-macos_x86_64-*.tar.gz" }
+windows-x64 = { asset_pattern = "roc-windows_x86_64-*.zip" }
 
 [tasks."roc:fmt"]
 description = "Format project-owned Roc source"

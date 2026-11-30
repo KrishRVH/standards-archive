@@ -3,8 +3,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2> /dev/null || nproc 2> /dev/null || echo 4)}"
-readonly XWIN_CRT_VERSION="14.44.17.14"
-readonly XWIN_SDK_VERSION="10.0.26100"
+readonly XWIN_MANIFEST_VERSION="18"
+readonly XWIN_CRT_VERSION="14.52"
+readonly XWIN_SDK_VERSION="10.0.28000"
 readonly MSVC_FLAGS=(/W4 /permissive- /EHsc /Zc:__cplusplus /WX)
 
 fail() {
@@ -94,6 +95,7 @@ msvc_sysroot() {
     trap 'rm -rf -- "$msvc_work"' EXIT
     mkdir -p "$msvc_work"
     xwin --cache-dir "$msvc_work/download" --log-level warn \
+      --manifest-version "$XWIN_MANIFEST_VERSION" \
       --crt-version "$XWIN_CRT_VERSION" --sdk-version "$XWIN_SDK_VERSION" \
       splat --use-winsysroot-style --preserve-ms-arch-notation --output "$msvc_work/splat" >&2 ||
       fail "xwin could not splat the MSVC CRT and Windows SDK into $msvc_work"

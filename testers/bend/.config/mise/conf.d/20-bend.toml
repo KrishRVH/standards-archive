@@ -3,7 +3,7 @@
 BEND_NO_TELEMETRY = "1"
 
 [tools."http:bend"]
-version = "2.0.35"
+version = "2.0.40"
 url = 'https://github.com/bendlang/bend/releases/download/v{{ version }}/bend-{{ version }}-{{ os(macos="darwin") }}-{{ arch() }}.tar.gz'
 checksum_url = "https://api.github.com/repos/bendlang/bend/releases/tags/v{{ version }}"
 checksum_expr = 'filter(fromJSON(body).assets, { #.name == filename })[0].digest'

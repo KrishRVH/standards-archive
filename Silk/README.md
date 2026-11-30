@@ -64,11 +64,12 @@ mise run silk:standards:check
 under the source root. `silk:fmt:check` runs it with `--check`. Neither
 formats the code in documentation examples.
 
-`silk:lint` and `silk:test` run `scripts/check.sh`, which fails on what the
-Silk tools report but exit zero for. `silk:lint` fails on:
+`silk:lint` and `silk:test` run `scripts/check.sh`. Silk's `check`, `test`, and
+`doctest` commands fail on warnings, such as an unused import or local, unless
+given `--ignore-warnings`, and `silk.toml` has no `[lints]` table. Beyond
+`silk check`, `silk:lint` fails on what the Silk tools report but exit zero
+for:
 
-- Any `silk check` diagnostic. The compiler exits zero on warnings, such as an
-  unused import or local, and refuses a `[lints]` table in `silk.toml`.
 - A documentation link that resolves to no declaration, including links on
   private declarations and tests, which `silk doc --include-private` reports.
 - A `.silk` file under `src/` that a test build does not read, according to
@@ -83,10 +84,8 @@ The script assumes the default `src` source root and requires a POSIX shell.
 reports earlier passing results without running the tests. It then runs
 `silk doctest`, which type-checks each `silk` example in the documentation of
 public declarations and builds and runs each example that declares `main`.
-`silk doctest` exits zero when an example compiles with warnings, so the
-script fails on any diagnostic it prints. It also fails when it collects no
-examples, so a package keeps at least one `# Examples` program or removes that
-step.
+`silk doctest` fails when it collects no examples, so a package keeps at least
+one `# Examples` program or removes that step.
 
 The task file pins an exact development release through mise's GitHub backend.
 Every Silk release is a prerelease, which mise lists for updates only with
@@ -97,7 +96,7 @@ compiler release that the project selects, and exits with status 3 when that
 release is not installed. Read the release notes before updating both.
 
 Silk emits LLVM 22 bitcode and links through Clang 22 or later, and the
-fragment pins conda-forge Clang 22. Silk links Linux programs against stub glibc
+fragment pins conda-forge Clang 23. Silk links Linux programs against stub glibc
 libraries that it writes itself, so the build needs no sysroot. It uses an
 `ld.lld` beside Clang when one is present; the conda-forge Clang has none, so
 links use the GNU `ld` from Clang's own prefix. The fixture is verified on
@@ -114,8 +113,9 @@ These generic defaults stay out on purpose:
   ship, and Silk always prefers that linker when it sits beside Clang.
 - The minisign signature each Silk release carries: mise verifies the
   GitHub-published SHA-256 digest that the lock records instead.
-- A build task: `silk build` only checks a `kind = "library"` package, which
-  `silk:lint` already does. Program and native-library outputs, targets, and
+- A build task: with only a library root and no `tasks.silk`, `silk build`
+  only checks the package, which `silk:lint` already does. Program and
+  native-library outputs, which `tasks.silk` declares, and targets and
   profiles are project-specific.
 - WebAssembly and WASI targets: their tests need Wasmtime, and the gate
   checks the host target only.
