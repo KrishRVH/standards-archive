@@ -111,12 +111,14 @@ def axiomFindings (decl : OwnedDecl) : CoreM (Array Finding) := do
 
 /-- The compiled functions an owned declaration's code reaches before leaving compiler-generated
 code: the declaration itself and every specialization or auxiliary function it calls, which have
-no constant of their own. `fuel` bounds the walk by the number of compiled functions visited. -/
-def generatedClosure (env : Environment) (pending : List Name) (seen : NameSet) : Nat → NameSet
-  | 0 => seen
+no constant of their own. `fuel` bounds the number of names the walk takes from `pending`, and
+the result is `none` when it runs out before the walk finishes. -/
+def generatedClosure (env : Environment) (pending : List Name) (seen : NameSet) :
+    Nat → Option NameSet
+  | 0 => if pending.isEmpty then some seen else none
   | fuel + 1 =>
     match pending with
-    | [] => seen
+    | [] => some seen
     | name :: rest =>
       if seen.contains name then generatedClosure env rest seen fuel
       else
@@ -129,10 +131,12 @@ def generatedClosure (env : Environment) (pending : List Name) (seen : NameSet) 
 /-- Compiled code: neither an owned function nor any compiler-generated function it reaches is
 external, and none of them calls an unsafe function outside its exception, which must still be
 needed. Calls into external runtime primitives such as `Nat.add` are expected; every compiled
-program makes them. -/
+program makes them. A walk of the compiled code that cannot finish is a finding. -/
 def irFindings (env : Environment) (decl : OwnedDecl) : Array Finding := Id.run do
   let excepted : List Name := exceptionFor unsafeCallExceptions decl
-  let reached : NameSet := generatedClosure env [decl.name] {} 100000
+  let some reached := generatedClosure env [decl.name] {} 100000
+    | return #[⟨decl.label, "the audit's walk of the compiled code ran out of fuel before it " ++
+        "reached every function; split the declaration into smaller ones"⟩]
   let mut findings : Array Finding := #[]
   let mut unsafeCalls : NameSet := {}
   for function in reached.toArray do
