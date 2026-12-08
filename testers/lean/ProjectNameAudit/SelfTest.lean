@@ -8,7 +8,7 @@ Proves that audit rules fire. Each case is a small project: a specification
 module and a library module that imports it, which together break one rule, in one
 or more of its forms. The case runs the format, source, and environment checks on
 that project, with its own policy exceptions, and must report a finding containing
-each expected text.
+each expected text, and none containing a text it rules out.
 Control cases must produce no finding at all, so the rules also prove they do
 not fire on compliant code. Each case runs in its own process, since every
 import of a module in one process keeps another copy of it in memory, and in a
@@ -18,7 +18,8 @@ code runs out of fuel when given too little, and one control requires that its
 code reaches compiler-generated functions, so that check is exercised.
 
 Probes run one check, in a child process, on a temporary project that breaks
-its rules, and require findings containing each expected text. One runs
+its rules, and require findings containing each expected text, and none
+containing a text they rule out. One runs
 `source` on a module whose `#eval` would end the process with a success code,
 which passes only if the check never runs it.
 -/
@@ -28,7 +29,7 @@ namespace ProjectNameAudit
 open Lean System
 
 /-- A pair of sources that must produce findings containing each text in `expected`, or no
-finding when `expected` is empty. -/
+finding when `expected` is empty, and no finding containing a text in `absent`. -/
 structure SelfTestCase where
   /-- What the case breaks. -/
   name : String
@@ -38,6 +39,8 @@ structure SelfTestCase where
   source : String
   /-- Texts the findings must each contain; empty for a control. -/
   expected : List String
+  /-- Texts no finding may contain: findings a rule must not report alongside another's. -/
+  absent : List String := []
   /-- The policy exceptions the environment rules apply. -/
   exceptions : Exceptions := {}
   /-- Where the modules compile to, relative to the case's project directory. -/
@@ -365,10 +368,16 @@ def libraryCases : List (String × String × List String) :=
          "example : (fun (count : Nat) => count + 0) = id := by",
          "  conv =>",
          "    lhs",
-         "    ext count"]),
+         "    ext count",
+         "",
+         "example : (fun (count : Nat) => count + 0) = id := by",
+         "  conv =>",
+         "    lhs",
+         "    intro count"]),
       ["intro without a type", "funext without a type", "pattern introduced without a type",
-        "ext without patterns introduces variables without types",
+        "ext introduces the variables its patterns leave out without types",
         "ext1 without patterns introduces variables without types",
+        "conv's ext introduces variables without types",
         "name bound by syntax that the binder rule does not accept"]⟩,
     ⟨"funext without a variable", withDecl (lines
         ["example : (fun (count : Nat) => count) = id := by",
@@ -533,25 +542,46 @@ def libraryCases : List (String × String × List String) :=
          "  rcongr",
          "  exact h _"])
         ("import Batteries.Tactic.Congr\nimport Batteries.Tactic.Init\n" ++ cleanSource),
-      ["by_contra without a type", "rcongr without patterns"]⟩,
+      ["by_contra without a type", "rcongr introduces the variables its patterns leave out"]⟩,
     ⟨"congr with without patterns", withDecl (lines
         ["example (f : Nat → Nat) (g : Nat → Nat) (h : ∀ (x : Nat), f x = g x) : f = g := by",
          "  congr with",
          "  exact h _"])
         ("import Batteries.Tactic.Congr\nimport Batteries.Tactic.Init\n" ++ cleanSource),
-      ["congr without patterns"]⟩,
+      ["congr ... with introduces the variables its patterns leave out"]⟩,
     ⟨"untyped by_contra pattern", withDecl (lines
         ["example (p : Prop) (h : ¬¬p) : p := by",
          "  by_contra hn",
          "  exact h hn"])
         ("import Batteries.Tactic.Congr\nimport Batteries.Tactic.Init\n" ++ cleanSource),
       ["pattern introduced without a type"]⟩,
-    ⟨"untyped rcongr pattern", withDecl (lines
-        ["example (f : Nat → Nat) (g : Nat → Nat) (h : ∀ (x : Nat), f x = g x) : f = g := by",
-         "  rcongr x",
-         "  exact h x"])
+    ⟨"extensionality tactics with typed patterns", withDecl (lines
+        ["example : (fun (first : Nat) (second : Nat) => first + second) =",
+         "    (fun (first : Nat) (second : Nat) => second + first) := by",
+         "  ext (first : Nat)",
+         "  exact Nat.add_comm _ _",
+         "",
+         "example (f : Nat → Nat → Nat) (g : Nat → Nat → Nat)",
+         "    (h : ∀ (x : Nat) (y : Nat), f x y = g x y) : f = g := by",
+         "  rcongr (x : Nat)",
+         "  exact h _ _",
+         "",
+         "example (f : Nat → Nat → Nat) (g : Nat → Nat → Nat)",
+         "    (h : ∀ (x : Nat) (y : Nat), f x y = g x y) : f = g := by",
+         "  congr 1 with (x : Nat)",
+         "  exact h _ _",
+         "",
+         "example : (fun (count : Nat) => count + 0) = id := by",
+         "  conv =>",
+         "    lhs",
+         "    ext",
+         "    rw [Nat.add_zero]",
+         "  rfl"])
         ("import Batteries.Tactic.Congr\nimport Batteries.Tactic.Init\n" ++ cleanSource),
-      ["pattern introduced without a type"]⟩,
+      ["ext introduces the variables its patterns leave out without types",
+        "rcongr introduces the variables its patterns leave out without types",
+        "congr ... with introduces the variables its patterns leave out without types",
+        "conv's ext introduces variables without types"]⟩,
     ⟨"hole result type", withDecl (lines
         ["example : _ := (1 : Nat)"]),
       ["a hole is not a type"]⟩,
@@ -744,6 +774,73 @@ def libraryCases : List (String × String × List String) :=
          "  let count : id _ := (1 : Nat)",
          "  count"]),
       ["a hole is not a type"]⟩,
+    ⟨"hole structure instance type", withDecl (lines
+        ["example : Nat × Nat :=",
+         "  { fst := 1, snd := 2 : _ }"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole if hypothesis type", withDecl (lines
+        ["example (count : Nat) : Nat :=",
+         "  if h : count = _ then 0 else count"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole tactic if hypothesis type", withDecl (lines
+        ["example (count : Nat) : count = count := by",
+         "  if h : count = _ then rfl else rfl"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole do if hypothesis type", withDecl (lines
+        ["example (count : Nat) : IO Nat := do",
+         "  if h : count = _ then",
+         "    return 0",
+         "  return count"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole by_cases hypothesis type", withDecl (lines
+        ["example (count : Nat) : count = count := by",
+         "  by_cases h : count = _",
+         "  all_goals rfl"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole clear_value value", withDecl (lines
+        ["example : True := by",
+         "  let count : Nat := 1",
+         "  clear_value (h : count = _)",
+         "  trivial"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole clear_value variable", withDecl (lines
+        ["example : True := by",
+         "  let count : Nat := 1",
+         "  clear_value (h : _ = 1)",
+         "  trivial"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole triple monad", withDecl (lines
+        ["open Std.WP in",
+         "example : Prop := ⦃True⦄ (m := _) (pure 1 : Id Nat) ⦃fun (r : Nat) => r = 1⦄"])
+        ("import Std.WP\n" ++ cleanSource),
+      ["a hole is not a type"]⟩,
+    ⟨"hole show type", withDecl (lines
+        ["example : double 1 = 2 :=",
+         "  show double 1 = _ from rfl"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole show tactic type", withDecl (lines
+        ["example : double 1 = 2 := by",
+         "  show double 1 = _",
+         "  rfl"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole instance type", withDecl (lines
+        ["/-- Zero is the default. -/",
+         "instance : Inhabited _ := ⟨(0 : Nat)⟩"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole variable type", withDecl (lines
+        ["variable (count : _)"]),
+      ["a hole is not a type"]⟩,
+    ⟨"ellipsis in a type", withDecl (lines
+        ["example : Nat :=",
+         "  let pair : Prod .. := ((1 : Nat), (2 : Nat))",
+         "  pair.1",
+         "",
+         "example : Nat :=",
+         "  (((1 : Nat), (2 : Nat)) : Prod ..).1"]),
+      ["a hole is not a type"]⟩,
+    ⟨"structure instance ellipsis in a type", withDecl (lines
+        ["example : ({ fst := Nat, .. } : Type × Type) = (Nat, Nat) := rfl"]),
+      ["a hole is not a type"]⟩,
     ⟨"typed binder forms control", withDecl (lines
         ["example : Nat :=",
          "  let twice (count : Nat) : Nat := count + count",
@@ -779,9 +876,14 @@ def libraryCases : List (String × String × List String) :=
          "  first + second",
          "",
          "example : (fun (count : Nat) => count) = id := by",
-         "  ext (count : Nat)",
+         "  ext1 (count : Nat)",
          "  rfl",
          "",
+         "example : (fun (first : Nat) (second : Nat) => first + second) =",
+         "    (fun (first : Nat) (second : Nat) => second + first) := by",
+         "  ext1 (first : Nat)",
+         "  funext (second : Nat)",
+         "  exact Nat.add_comm first second",
          "example : ∀ (count : Nat) (other : Nat), count + other = other + count := by",
          "  rintro (count : Nat) (other : Nat)",
          "  omega",
@@ -950,14 +1052,6 @@ def libraryCases : List (String × String × List String) :=
          "  by_contra hn : ¬p",
          "  exact h hn",
          "",
-         "example (f : Nat → Nat) (g : Nat → Nat) (h : ∀ (x : Nat), f x = g x) : f = g := by",
-         "  rcongr (x : Nat)",
-         "  exact h x",
-         "",
-         "example (f : Nat → Nat) (g : Nat → Nat) (h : ∀ (x : Nat), f x = g x) : f = g := by",
-         "  congr with (x : Nat)",
-         "  exact h x",
-         "",
          "example (p : Prop) (h : ¬¬p) : p := by",
          "  by_contra (hn : ¬p)",
          "  exact h hn",
@@ -1037,7 +1131,20 @@ def libraryCases : List (String × String × List String) :=
          "example : (⇓? (_ : Nat) => ⌜True⌝ : PostCond Nat .pure) =",
          "    (⇓? (_ : Nat) => ⌜True⌝) := rfl",
          "",
-         "example : Type _ := Nat"])
+         "example : Type _ := Nat",
+         "",
+         "example : Nat := Id.run do",
+         "  if List.length (α := _) [1] = 1 then",
+         "    return 1",
+         "  return 0",
+         "",
+         "example : ({ fst := Nat, snd := Nat } : Type × Type).1 := (1 : Nat)",
+         "",
+         "example (pair : Nat × Nat) : (match pair with | Prod.mk .. => True) := by",
+         "  cases pair",
+         "  trivial",
+         "",
+         "example : (let (Prod.mk ..) : Nat × Nat := (1, 2); True) := trivial"])
         ("import Std.Do\n" ++ cleanSource),
       []⟩,
     ⟨"set_option", withDecl (lines
@@ -1053,6 +1160,29 @@ def libraryCases : List (String × String × List String) :=
     ⟨"unparsable command", withDecl (lines
         ["double the count"]), ["does not parse"]⟩,
     ⟨"missing import", "import SelfTestMissing\n" ++ cleanSource, ["imports fail to load"]⟩,
+    ⟨"unreviewed command", withDecl (lines
+        ["attribute [local simp] double"]),
+      ["syntax `Lean.Parser.Command.attribute` has not been reviewed for the binder rule"]⟩,
+    ⟨"unreviewed term", withDecl (lines
+        ["/-- Assumed. -/",
+         "def assumed (count : Nat) : Nat :=",
+         "  ‹Nat›"]),
+      ["syntax `«term‹_›»` has not been reviewed for the binder rule"]⟩,
+    ⟨"unreviewed tactic", withDecl (lines
+        ["/-- Changed. -/",
+         "theorem changed : double 1 = 2 := by",
+         "  change double 1 = 2",
+         "  rfl"]),
+      ["syntax `Lean.Parser.Tactic.change` has not been reviewed for the binder rule"]⟩,
+    ⟨"unreviewed header", "prelude\n" ++ cleanSource,
+      ["syntax `Lean.Parser.Module.prelude` has not been reviewed for the binder rule"]⟩,
+    ⟨"structural and literal syntax control", withDecl (lines
+        ["example : Nat × String × Char × Float × Lean.Name × Array Nat :=",
+         "  (1, \"one\", '1', 1.5, `one, {})",
+         "",
+         "example : True := by",
+         "  suffices h : 1 = 1 by trivial",
+         "  rfl"]), []⟩,
     ⟨"private definition control", withDecl (lines
         ["/-- Triples, for use inside this module only. -/",
          "private def triple (count : Nat) : Nat :=",
@@ -1205,7 +1335,8 @@ def subtraction : String :=
      "  count - other",
      ""]
 
-/-- Cases that need their own specification module or build directory. -/
+/-- Cases that need their own specification module or build directory, or texts no finding may
+contain. -/
 def specCases : List SelfTestCase :=
   [{ name := "contract theorem in a test module", spec := tripleSpec,
       source := withDecl (lines
@@ -1350,6 +1481,152 @@ def specCases : List SelfTestCase :=
          "    rw [countdown]",
          "    simp only [Nat.add_one_ne_zero, if_false, Nat.add_sub_cancel]",
          "    exact ih"]),
+      expected := [] },
+    { name := "banned syntax without an unreviewed finding", spec := cleanSpec,
+      source := withDecl (lines
+        ["/-- Introduced. -/",
+         "theorem introduced : ∀ (count : Nat), count = count := by",
+         "  intros",
+         "  rfl",
+         "",
+         "/-- Unproved. -/",
+         "theorem unproved : double 1 = 2 := by",
+         "  sorry",
+         "",
+         "/-- Assumed. -/",
+         "axiom assumed : double 1 = 3"]),
+      expected := ["intros cannot state types", "banned keyword `sorry`", "banned keyword `axiom`"],
+      absent := ["`Lean.Parser.Tactic.intros` has not been reviewed",
+        "`Lean.Parser.Tactic.tacticSorry` has not been reviewed",
+        "`Lean.Parser.Command.axiom` has not been reviewed"] },
+    { name := "everyday syntax control",
+      spec := withDecl (lines
+         ["/-- `start` gives zero as the default count. -/",
+          "def StartSpec (start : Inhabited Nat) : Prop :=",
+          "  start.default = 0",
+          "",
+          "/-- At most one instance meets `StartSpec`. -/",
+          "theorem StartSpec.unique (first : Inhabited Nat) (second : Inhabited Nat)",
+          "    (hFirst : StartSpec first) (hSecond : StartSpec second) : first = second := by",
+          "  cases first with",
+          "  | mk firstValue =>",
+          "    cases second with",
+          "    | mk secondValue =>",
+          "      exact congrArg Inhabited.mk (Eq.trans hFirst (Eq.symm hSecond))"]) cleanSpec,
+      source := withDecl (lines
+         ["universe level",
+          "",
+          "/-- Zero is the default count. -/",
+          "instance instStart : Inhabited Nat := ⟨0⟩",
+          "",
+          "/-- `instStart` meets its contract. -/",
+          "theorem instStart_spec : StartSpec instStart := rfl",
+          "",
+          "/-- One is a default count, at a lower priority than `instStart`. -/",
+          "private instance (priority := 100) : Inhabited Nat := ⟨1⟩",
+          "",
+          "/-- Two is a default count, in this namespace only. -/",
+          "private scoped instance : Inhabited Nat := ⟨2⟩",
+          "",
+          "/-- Three is a default count, in this file only. -/",
+          "private local instance : Inhabited Nat := ⟨3⟩",
+          "",
+          "section",
+          "",
+          "variable (count : Nat) {kind : Type level} ⦃other : Nat⦄ [start : Inhabited kind]",
+          "",
+          "/-- Doubling a count adds it to itself. -/",
+          "theorem double_eq_add : double count = count + count := rfl",
+          "",
+          "/-- The default of a type is the one its instance gives. -/",
+          "theorem default_first : ((default : kind), start.default).1 = start.default := rfl",
+          "",
+          "end",
+          "",
+          "/-- Zero doubles to zero. -/",
+          "@[simp] protected theorem double_zero : double 0 = 0 := rfl",
+          "",
+          "/-- One doubles to two, a simplification lemma in this file only. -/",
+          "@[local simp] theorem double_one : double 1 = 2 := rfl",
+          "",
+          "/-- Triples a count, unfolded wherever it is used. -/",
+          "@[reducible, inline] private def tripled (count : Nat) : Nat :=",
+          "  count + count + count",
+          "",
+          "example : double 1 = 2 := show double 1 = 2 from rfl",
+          "",
+          "example : double 1 = 2 := show double 1 = 2 by rfl",
+          "",
+          "example : 3 ≠ 4 ∧ 4 ≥ 3 ∧ 7 % 2 = 1 ∧ 2 ^ 3 = 8 ∧ (1 = 1 ↔ True) := by",
+          "  decide",
+          "",
+          "example : (double ∘ double) 1 = 4 ∧ (1 |> double) = (double <| 1) := by",
+          "  decide",
+          "",
+          "example : (double <$> some 1) = some 2 ∧",
+          "    (some 1 >>= fun (count : Nat) => some (double count)) = some 2 :=",
+          "  ⟨rfl, rfl⟩",
+          "",
+          "example : double 1 = 2 := by",
+          "  show double 1 = 2",
+          "  rfl",
+          "",
+          "example (count : Nat) (h : count = 1) (h2 : double count = 2) :",
+          "    double 1 = 2 ∧ True := by",
+          "  constructor",
+          "  · rw [h] at h2",
+          "    exact h2",
+          "  · trivial",
+          "",
+          "example (count : Nat) (h : count = 1) (h2 : double count = 2) : double count = 2 := by",
+          "  rw [h] at h2 ⊢",
+          "  exact h2",
+          "",
+          "example (count : Nat) (h : count + 0 = 1) : count + 0 = 1 := by",
+          "  simp only [Nat.add_zero] at *",
+          "  exact h",
+          "",
+          "example (count : Nat) (h : count = 1) : double count = double 1 := by",
+          "  simp_all only []",
+          "",
+          "example (count : Nat) (h : count = 1) : double count = 2 := by",
+          "  subst h",
+          "  rfl",
+          "",
+          "example (hypothesis : double 1 = 2) : double 1 = 2 := by",
+          "  assumption",
+          "",
+          "example (hypothesis : False) : double 1 = 3 := by",
+          "  exfalso",
+          "  contradiction",
+          "",
+          "example : double 1 = 2 ∨ double 1 = 3 := by",
+          "  left",
+          "  rfl",
+          "",
+          "example : double 1 = 3 ∨ double 1 = 2 := by",
+          "  right",
+          "  unfold double",
+          "  rfl",
+          "",
+          "example : ∃ (count : Nat), double count = 2 := by",
+          "  exists 1",
+          "",
+          "example (h : ∀ (count : Nat), double count = count + count) : double 1 = 2 := by",
+          "  specialize h 1",
+          "  exact h",
+          "",
+          "example : double 1 = 2 := by",
+          "  apply Eq.refl",
+          "",
+          "example : double 1 = 2 ∧ True := by",
+          "  refine ⟨?_, trivial⟩",
+          "  try rfl",
+          "",
+          "example : double 1 = 2 := by",
+          "  first",
+          "  | rfl",
+          "  | decide"]),
       expected := [] }]
 
 /-- Cases audited with their own policy exceptions. -/
@@ -1536,7 +1813,7 @@ def selfTestCase (allowInitializers : BaseIO Unit) (index : Nat) : IO UInt32 := 
     pure 2
 
 /-- A check run in a child process on a temporary project, which must exit with findings that
-contain each text in `expected`. -/
+contain each text in `expected`, and none that contains a text in `absent`. -/
 structure Probe where
   /-- What the project breaks. -/
   name : String
@@ -1549,6 +1826,8 @@ structure Probe where
   repositories : List String := []
   /-- Texts the findings must each contain. -/
   expected : List String
+  /-- Texts no finding may contain. -/
+  absent : List String := []
 
 /-- A full commit hash that no checkout is at. -/
 def unknownCommit : String :=
@@ -1584,6 +1863,14 @@ def probes : List Probe :=
       files := [("lakefile.lean", "import Lake\n"), ("Stray.lean", "/-! Stray. -/\n")],
       expected := ["lakefile.lean: use lakefile.toml",
         "Stray.lean: not part of an owned module root"] },
+    { name := "hidden directories", check := "source",
+      files :=
+        [("ProjectName/.Hidden/Value.lean", "/-! Hidden. -/\n\ndef hiddenValue := (5 : Nat)\n"),
+          (".hidden/Stray.lean", "/-! Stray. -/\n"), (".lake/Skipped.lean", "/-! Skipped. -/\n"),
+          (".git/Skipped.lean", "/-! Skipped. -/\n")],
+      expected := ["ProjectName/.Hidden/Value.lean:3: definition without a result type",
+        ".hidden/Stray.lean: not part of an owned module root"],
+      absent := [".lake/Skipped.lean", ".git/Skipped.lean"] },
     { name := "manifest rules", check := "manifest", files := brokenManifestFiles,
       repositories := [".lake/packages/moved", ".lake/packages/edited"],
       expected :=
@@ -1635,6 +1922,11 @@ def expectationFailures (location : String) (expected : List String) (found : St
     (expected.filter (fun (text : String) => (found.splitOn text).length == 1)).toArray.map
       (fun (text : String) => ⟨location, s!"expected a finding with `{text}`"⟩)
 
+/-- Failures for texts no finding of a case may contain, one for each text a finding contains. -/
+def absenceFailures (location : String) (absent : List String) (found : String) : Array Finding :=
+  (absent.filter (fun (text : String) => (found.splitOn text).length > 1)).toArray.map
+    (fun (text : String) => ⟨location, s!"expected no finding with `{text}`"⟩)
+
 /-- Runs one probe's check in a child process, with `isolatedGit`, in a temporary directory that
 holds its project. The check must exit with findings, so a check that ran a module before
 checking it, and exited early, fails. -/
@@ -1655,7 +1947,8 @@ def probeFailures (probe : Probe) : IO (Array Finding) := do
       pure #[⟨location, s!"`{probe.check}` exited with {output.exitCode} instead of reporting " ++
         s!"findings: {output.stderr.trimAscii}"⟩]
     else
-      pure (expectationFailures location probe.expected output.stderr)
+      pure (expectationFailures location probe.expected output.stderr ++
+        absenceFailures location probe.absent output.stderr)
   finally
     IO.FS.removeDirAll directory
 
@@ -1673,7 +1966,8 @@ def selfTest : IO (Array Finding) := do
       failures := failures.push
         ⟨location, s!"case exited with {output.exitCode}: {output.stderr.trimAscii}"⟩
     else
-      failures := failures ++ expectationFailures location testCase.expected output.stdout
+      failures := failures ++ expectationFailures location testCase.expected output.stdout ++
+        absenceFailures location testCase.absent output.stdout
   pure failures
 
 end ProjectNameAudit

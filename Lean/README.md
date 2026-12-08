@@ -63,7 +63,8 @@ The layout follows Lake's conventions:
   executable with seeded Plausible properties. `lake test` runs it.
 - `ProjectNameAudit.lean` and `ProjectNameAudit/`: the audit, a Lean program
   that is Lake's lint driver. `ProjectNameAudit/Policy.lean` holds every
-  project-specific input and every exception, each with its reason.
+  project-specific input: every exception, each with its reason, and the syntax
+  reviewed against the binder rule.
 - `scripts/check.sh`: the steps that orchestrate external programs: the source
   audit before the build, the import check, the independent kernels, and the
   reproducibility check.
@@ -92,24 +93,27 @@ needs [bubblewrap](https://github.com/containers/bubblewrap) installed.
 
 Every guard below runs in `lean:standards:check`, and every finding says how
 to fix it. The audit's `self-test` check, which `lean:lint` runs first, proves
-that the rules fire. Each case is a specification module and a library module,
-and a test or executable module where it needs one, that break one text,
-source, or environment rule, in one or more of its forms. The check builds
-them in a temporary project, in a separate process, and runs the `format`,
-`source`, and environment checks on that project with the case's own policy
-exceptions; two controls limit the environment rules to the library modules
-or to the test modules, as the checks that cover only those modules do. Cases
-import Batteries' tactic modules, Std.Do, and Std.WP where their rules match
-that syntax, and the audit imports the modules that define it, so the
-compiler checks every syntax kind the binder rule names. A case fails unless
-every rule that should report a break does, and a control fails if any rule
-fires on compliant code. Each case also requires the walk of its compiled
-code, given fuel for one step, to run out of fuel wherever the code reaches a
-compiler-generated function, and one control requires its code to reach one.
-Probes run `source` and `manifest` on temporary projects that break the
-configuration, ownership, and manifest rules, and run `source` on a module
-whose `#eval` would end the process with a success code, which fails unless
-the check reports the `#eval` instead of running it.
+that the rules fire, in 159 cases. Each case is a specification module and a
+library module, and a test or executable module where it needs one, that break
+one text, source, or environment rule, in one or more of its forms. The check
+builds them in a temporary project, in a separate process, and runs the
+`format`, `source`, and environment checks on that project with the case's own
+policy exceptions; two controls limit the environment rules to the library
+modules or to the test modules, as the checks that cover only those modules do.
+Cases import Batteries' tactic modules, Std.Do, and Std.WP where their rules
+match that syntax, and the audit imports the modules that define it, so the
+compiler checks every syntax kind the binder rule names or `reviewedSyntax`
+lists. A case fails unless every rule that should report a break does, and one
+fails if a banned binder form, `sorry`, or `axiom` is also reported as
+unreviewed syntax; a control fails if any rule fires on compliant code. Each
+case also requires the walk of its compiled code, given fuel for one step, to
+run out of fuel wherever the code reaches a compiler-generated function, and one
+control requires its code to reach one. Probes run `source` and `manifest` on
+temporary projects that break the configuration, ownership, and manifest rules,
+one with `.lean` files in hidden directories, which `source` must audit or
+report, and in `.lake` and `.git`, which it must skip, and run `source` on a
+module whose `#eval` would end the process with a success code, which fails
+unless the check reports the `#eval` instead of running it.
 
 Toolchain and dependencies:
 
@@ -162,45 +166,52 @@ cannot run before the rule that bans it, in the build or in the audit:
   `nolint`, which records a linter exception.
 - Every simplifier call names its lemmas with `only`, and `simp?` and its
   relatives are banned, so no proof depends on the simp set of the day.
-- Every binder states its type. Declaration and `given` binders, structure
-  fields, `fun`, `∀`, `∃`, `Σ`, and subtype binders, structure-instance field
-  binders, `catch` handlers, `erased` bindings with `:=` or `←`, Std.Do `⇓`
-  binders, Std.Do's `mhave` and `mreplace`, and `do` bindings with `←` carry
-  one, and so do `let`, `have`, `where`, and `let rec` definitions and their
-  binders. Every definition and `example` states its result type. `intro` and
-  `funext` name at least one variable, each with its type. `rintro`, `ext`,
-  `ext1`, Batteries' `rcongr`, `congr ... with`, and `by_contra`, and
-  `obtain` without a value introduce variables from the goal, so each
-  top-level pattern is written `(pattern : Type)`, or `rintro`, `obtain`, and
-  `by_contra` give one type after the patterns. `(name :)` writes no type.
+- Every binder states its type. Declaration, `variable`, and `given` binders,
+  structure fields, `fun`, `∀`, `∃`, `Σ`, and subtype binders,
+  structure-instance field binders, `catch` handlers, `erased` bindings with
+  `:=` or `←`, Std.Do `⇓` binders, Std.Do's `mhave` and `mreplace`, and `do`
+  bindings with `←` carry one, and so do `let`, `have`, `where`, and `let rec`
+  definitions and their binders. Every definition and `example` states its
+  result type, which the syntax of a theorem or an instance requires. `intro`
+  and `funext` name at least one variable, each with its type. `rintro`, `ext1`,
+  Batteries' `by_contra`, and `obtain` without a value introduce variables from
+  the goal, so each top-level pattern is written `(pattern : Type)`, or
+  `rintro`, `obtain`, and `by_contra` give one type after the patterns.
+  `(name :)` writes no type.
 - No written type has a hole, such as `_`, `?_`, or `?x`, where a term goes,
-  since a hole leaves the type, or part of it, to be inferred: not as the
-  whole type, in parentheses, under a type ascription, as in `(_ :)` or
-  `(_ : Type)`, or inside a larger type, as in `List _`, `id _`, or
-  `by exact _`. The rule reads the type after a colon in a binder, a
-  signature, a `let`, `have`, `fun`, or `∀` type, a type ascription
-  `(e : T)`, a pattern, `catch`, `suffices`, `mhave`, `mreplace`, or
-  `grind`'s `have`, and the class of an instance binder. A `_` that names a
-  binder or a `let`, as in `fun (_ : Nat) => ...`, `∀ _ : Nat, ...`,
-  `∃ _ : Nat, ...`, `(_ : Nat) → ...`, `let _ : Nat := ...`, or
-  `⇓ (_ : Nat) => ...`, or that matches anything in the pattern of a `match`
-  alternative, a `let`, `if let`, or `do` binding, or a `for` loop, is not
-  part of a type. A universe `_`, as in `Type _`, is a universe level, not a
-  term.
+  or `..`, which fills the remaining arguments of an application or fields of a
+  structure instance with holes, since a hole leaves the type, or part of it, to
+  be inferred: not as the whole type, in parentheses, under a type ascription,
+  as in `(_ :)` or `(_ : Type)`, or inside a larger type, as in `List _`,
+  `id _`, `Prod ..`, or `by exact _`. The rule reads the type after a colon in a
+  binder, a signature, a `let`, `have`, `fun`, or `∀` type, a type ascription
+  `(e : T)`, a structure instance `{ x := e : T }`, a pattern, `catch`,
+  `suffices`, `mhave`, `mreplace`, or `grind`'s `have`, the goal `show` states,
+  as a term or a tactic, the hypothesis of `if h : c`, in a term, a tactic, or a
+  `do` block, and of `by_cases h : p`, both sides of `clear_value (h : a = b)`,
+  the monad of a Std.WP triple's `(m := M)`, and the class of an instance
+  binder. A `_` that names a binder or a `let`, as in `fun (_ : Nat) => ...`,
+  `∀ _ : Nat, ...`, `∃ _ : Nat, ...`, `(_ : Nat) → ...`, `let _ : Nat := ...`,
+  or `⇓ (_ : Nat) => ...`, or that matches anything in the pattern of a `match`
+  alternative, a `let`, `if let`, or `do` binding, or a `for` loop, is not part
+  of a type, and neither is a `..` in such a pattern. A universe `_`, as in
+  `Type _`, is a universe level, not a term.
 - Syntax that cannot state a binder's type is rejected, and each finding names
-  the form to write instead: `intros`; `ext`, `ext1`, `rcongr`, and
-  `congr ... with` without patterns; `by_contra` with neither a pattern nor a
-  type; `fun`, `intro`, `catch`, and structure-instance fields written as match
+  the form to write instead: `intros`; `ext`, Batteries' `rcongr`, and
+  `congr ... with`, in every form, since once their patterns run out they
+  introduce the remaining variables without names or types, and how many remain
+  depends on the extensionality lemmas, which syntax cannot show; `conv`'s
+  `ext`; `ext1` without patterns; `by_contra` with neither a pattern nor a type;
+  `fun`, `intro`, `catch`, and structure-instance fields written as match
   alternatives; binder predicates such as `∀ x ∈ s`; the `(· + 1)` function
   shorthand; `termination_by` binders; `generalize`; `extract_lets`; the
   elaborator's `let_mvar%`; Std.Do's `mspecialize_pure` and `mdup`; and
   `match_expr` and `let_expr` patterns that bind names. So is any other syntax
   whose names are `binderIdent`s and that the rule does not check, such as
-  `conv`'s `ext` or Batteries' `∀ᵉ`. An identifier that binds a name parses like
-  one that refers to a name, so syntax that binds plain identifiers has no such
-  catch-all: the rule checks each form, found by reviewing every syntax
-  definition in core Lean, Std, Batteries, and Plausible that takes an
-  identifier.
+  `conv`'s `intro` or Batteries' `∀ᵉ`. An identifier that binds a name parses
+  like one that refers to a name, so syntax that binds plain identifiers has no
+  such catch-all here; the rule checks each reviewed form, and the
+  reviewed-syntax rule below rejects every other.
 - A pattern destructures unless it is a single name, even one that names a
   constructor, or `_`, whether alone, in parentheses, as `name@_`, after
   `rcases`' `@`, or as `(name :)`. In a term pattern, a name of several
@@ -220,18 +231,42 @@ cannot run before the rule that bans it, in the build or in the audit:
   `obtain` with several values gives no type after its pattern, since that
   type covers only the first value. The `rcases` patterns `rfl` and `-` bind
   no name, and neither does reassigning a `let mut` variable, as
-  `name := ...`, `name ← ...`, or `(a, b) := ...`. `match` alternatives are
-  not checked, so a catch-all `| name => ...` is allowed, as are definitions
-  by equations, whose signatures state the types, and Std.WP `frames`
-  patterns, which match a program's arguments.
+  `name := ...`, `name ← ...`, or `(a, b) := ...`. `match` alternatives and the
+  patterns of `e matches p` are not checked, so a catch-all `| name => ...` is
+  allowed, as are definitions by equations, whose signatures state the types,
+  and Std.WP `frames` patterns, which match a program's arguments.
 - Names that `cases`, `induction`, and `injection` give to the parts of a
   value, and names that `case`, `next`, and `rename_i`, and their `conv` and
   `grind` forms, give to hypotheses that already have types, need no type of
   their own, and neither do the hypotheses of `if h : c`, `match h : e`,
   `cases h : e`, `rcases h : e`, `by_cases h : p`, `for h : x in xs`,
-  `let (eq := h)`, `suffices h : p`, and `clear_value`.
-- Every `.lean` file belongs to an owned module root and parses with only the
-  syntax that Lean and the project's dependencies define.
+  `let (eq := h)`, `suffices h : p`, and `clear_value`, and the hypothesis that
+  `specialize h a` puts in place of `h`, whose type is that of `h a`.
+- Every syntax node in every owned file, its header included and the audit's own
+  files too, has a kind reviewed against the binder rule. Structural kinds pass:
+  the `null` and `group` nodes that hold a node's parts, a `choice` between
+  parses, every alternative of which the rules see, hygiene information, and
+  literals. Every other kind must be on `reviewedSyntax` in
+  `ProjectNameAudit/Policy.lean`, where each group's comment states what its
+  review found. A kind is reviewed when every name it binds and every type it
+  writes is checked by a binder rule, when it binds and writes none, or when a
+  rule bans it. Syntax of any other kind is rejected, even where the rules above
+  would accept it, as they would `Σ` binders and `let (eq := h)`, so the rules
+  fail closed on syntax nobody has checked, such as `change T` or `‹T›`, whose
+  types no rule reads. A node that another rule reports, or whose own keyword
+  another rule reports, gets only that rule's finding; the nodes inside it are
+  still checked. The list holds the kinds the template's files use, those the
+  self-test's controls use or its cases exercise against a binder rule, and
+  everyday forms such as `instance`, `variable`, attributes, `show`, and common
+  tactics. To use syntax of another kind, read its parser definition in the
+  toolchain or dependency source, and check that a rule checks every name it
+  binds and every type it writes, extending the rules first where none does;
+  then add the kind to the group that states that result. The remaining risk is
+  a misclassified kind on the list: one that binds a name or writes a type that
+  no rule checks.
+- Every `.lean` file, in any directory but the project root's `.lake` and
+  `.git`, hidden directories included, belongs to an owned module root and
+  parses with only the syntax that Lean and the project's dependencies define.
 
 Formatting, from the audit's `format` check: LF line endings, no tabs, no
 trailing whitespace, at most 100 characters per line as in Mathlib, exactly one
@@ -252,20 +287,19 @@ checks on the compiled declarations:
   per-declaration exception. The template has three, each with its reason:
   the executable's `main` parses with core `String` operations, which depend on
   `Classical.choice`, and the test runner uses Plausible, which does too.
-- Every public library and executable definition meets a contract. A contract
-  is a `Prop`-valued definition in a specification module; its explicit
-  arguments are the implementations it constrains, and its implicit and
-  instance arguments are parameters. A library or executable theorem such as
+- Every public library and executable definition, instances included, meets a
+  contract. A contract is a `Prop`-valued definition in a specification module;
+  its explicit arguments are the implementations it constrains, and its implicit
+  and instance arguments are parameters. A library or executable theorem such as
   `theorem advance_spec : AdvanceSpec advance` shows a definition meets it, and
   counts only if the contract's every explicit argument is an owned definition
-  applied to distinct variables, and the theorem has no hypotheses. A theorem
-  in a test module meets no contract. Private
-  definitions, and helpers nested under a definition's name as `where` and
-  `let rec` declare them, need no contract: the contracts of the definitions
-  that use them cover them. An `@[expose]` body cannot use a private
-  definition, so exposed definitions put their helpers in `where`. Types a
-  contract mentions live in specification modules. `main` is the only
-  exemption.
+  applied to distinct variables, and the theorem has no hypotheses. A theorem in
+  a test module meets no contract. Private definitions, and helpers nested under
+  a definition's name as `where` and `let rec` declare them, need no contract:
+  the contracts of the definitions that use them cover them. An `@[expose]` body
+  cannot use a private definition, so exposed definitions put their helpers in
+  `where`. Types a contract mentions live in specification modules. `main` is
+  the only exemption.
 - Every contract a definition meets has a uniqueness theorem in a
   specification module: any two implementations that meet it with the same
   parameters are equal, as in

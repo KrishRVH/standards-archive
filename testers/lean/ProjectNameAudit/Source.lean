@@ -8,7 +8,8 @@ import Std.Tactic.Do.Syntax
 # Source audit
 
 Checks every owned `.lean` file: the text rules that stand in for a formatter,
-and syntax rules the compiler cannot express. The syntax rules run before any
+and syntax rules the compiler cannot express, which reject syntax of any kind
+not yet reviewed against the binder rule. The syntax rules run before any
 owned code is compiled, and they parse without elaborating: a banned command
 such as `#eval` would otherwise run, inside the build or inside this audit,
 before the rule that bans it. Each file is parsed with the syntax of its
@@ -146,10 +147,16 @@ def moduleOf (path : FilePath) : Name :=
       if component == "." then name else Name.str name component)
     Name.anonymous
 
-/-- Every `.lean` file under the project, skipping hidden directories such as `.lake`. -/
+/-- The directories at the project root that hold no owned source: Lake's build output and package
+checkouts, and git's repository data. Lake builds a `.lean` file in any other directory, hidden or
+not, when a module name reaches it, so every other directory is searched. -/
+def skippedDirectories : List FilePath :=
+  [FilePath.mk "." / ".lake", FilePath.mk "." / ".git"]
+
+/-- Every `.lean` file under the project outside `skippedDirectories`. -/
 def sourceFiles : IO (Array FilePath) := do
   let files : Array FilePath ← FilePath.walkDir "."
-    (fun (dir : FilePath) => pure !((dir.fileName.getD "").startsWith "."))
+    (fun (dir : FilePath) => pure !(skippedDirectories.contains dir))
   pure ((files.filter (fun (file : FilePath) => file.extension == some "lean")).qsort
     (fun (left : FilePath) (right : FilePath) => left.toString < right.toString))
 
@@ -308,12 +315,13 @@ def untypedBinderMessage (stx : Syntax) : Option String :=
     else none
   else none
 
-/-- Tactics whose `rintro` patterns introduce variables from the goal: `ext`, `ext1`, and
-Batteries' `rcongr` and `congr ... with`, which runs `ext` with its patterns. Without a pattern,
-each introduces its variables without names or types. -/
-def patternIntroducers : List SyntaxNodeKind :=
-  [``Lean.Elab.Tactic.Ext.ext, ``Lean.Elab.Tactic.Ext.tacticExt1___, ``Batteries.Tactic.rcongr,
-    ``Batteries.Tactic.congrConfigWith]
+/-- Tactics that apply extensionality lemmas as long as they can: `ext`, and Batteries' `rcongr`
+and `congr ... with`, which run it. Once their patterns run out, each introduces the remaining
+variables without names or types, and how many remain depends on the lemmas, which syntax cannot
+show, so none of their forms can state every type. -/
+def extIntroducers : List (SyntaxNodeKind × String) :=
+  [(``Lean.Elab.Tactic.Ext.ext, "ext"), (``Batteries.Tactic.rcongr, "rcongr"),
+    (``Batteries.Tactic.congrConfigWith, "congr ... with")]
 
 /-- Whether syntax is an `rintro` pattern. -/
 def isIntroPattern (stx : Syntax) : Bool :=
@@ -353,9 +361,15 @@ def bannedBinderMessage (stx : Syntax) : Option String :=
   else if kind == ``Lean.Parser.Tactic.extractLets ||
       kind == ``Lean.Parser.Tactic.Conv.extractLets then
     some "extract_lets cannot state its variables' types; write `intro (name : Type)`"
-  else if patternIntroducers.contains kind && !(nodeParts stx).any isIntroPattern then
-    some (s!"{stx[0].getAtomVal} without patterns introduces variables without types; write " ++
-      "a `(name : Type)` pattern for each")
+  else if let some (tactic : String) := extIntroducers.lookup kind then
+    some (s!"{tactic} introduces the variables its patterns leave out without types; write " ++
+      "`funext (name : Type)`, or `apply` the extensionality lemma, then `intro (name : Type)`")
+  else if kind == ``Lean.Elab.Tactic.Ext.tacticExt1___ && !(nodeParts stx).any isIntroPattern then
+    some ("ext1 without patterns introduces variables without types; write a `(name : Type)` " ++
+      "pattern for each")
+  else if kind == ``Lean.Parser.Tactic.Conv.ext then
+    some ("conv's ext introduces variables without types; prove the equation of functions with " ++
+      "`funext (name : Type)` before `conv`, or rewrite under the binder with `simp only [...]`")
   else if kind == ``Batteries.Tactic.byContra && stx[1].getNumArgs == 0 &&
       stx[2].getNumArgs == 0 then
     some "by_contra without a type; write `by_contra name : ¬Type`"
@@ -461,7 +475,7 @@ def isTypedPattern (pattern : Syntax) : Bool :=
       pattern[0][0].isOfKind ``Lean.Parser.Tactic.rcasesPat.paren &&
       pattern[0][0][1][1].getNumArgs > 0)
 
-/-- The rule for patterns that introduce variables from the goal, as in `rintro`, `ext`, and
+/-- The rule for patterns that introduce variables from the goal, as in `rintro`, `ext1`, and
 Batteries' `by_contra`: each top-level pattern states its type, or `rintro`, `obtain`, or
 `by_contra` gives one type after the patterns. Patterns nested in a pattern destructure the
 value of the pattern around them. An `obtain` with a value destructures that value, so it needs
@@ -528,27 +542,38 @@ def barePatternMessage (stx : Syntax) : Option String :=
     else none
   else none
 
-/-- The child of a node that holds the type it writes for its binders, definitions, or patterns:
-the type itself, or the `null` node that holds it, with or without its colon. -/
-def typeIndex (stx : Syntax) : Option Nat :=
+/-- The children of a node that hold the types it writes: for its binders, definitions, patterns,
+and hypotheses, for the value of a structure instance, for the goal `show` states, and for the
+monad of a Std.WP triple's program. Each is the type itself, or the `null` node that holds it,
+with or without its colon; the type `clear_value` writes is an equation, given as its two sides.
+A `do` block's `if c` writes no type, since `c` is a condition, but `if h : c` writes `h`'s
+type. -/
+def typeIndices (stx : Syntax) : List Nat :=
   let kind : SyntaxNodeKind := stx.getKind
   if kind == ``Lean.Parser.Term.typeSpec || kind == ``Lean.Parser.Term.sufficesDecl ||
-      kind == ``Lean.unbracketedExplicitBinders || kind == ``Lean.Parser.Tactic.rcasesPatLo then
-    some 1
+      kind == ``Lean.unbracketedExplicitBinders || kind == ``Lean.Parser.Tactic.rcasesPatLo ||
+      kind == ``Lean.Parser.Term.show || kind == ``Lean.Parser.Tactic.show then
+    [1]
+  else if kind == ``Lean.Parser.Term.doIfProp then
+    if stx[0].getNumArgs > 0 then [1] else []
   else if kind == ``Lean.Parser.Term.explicitBinder || kind == ``Lean.Parser.Term.implicitBinder ||
       kind == ``Lean.Parser.Term.strictImplicitBinder || kind == ``Lean.Parser.Term.instBinder ||
       kind == ``«term{_:_//_}» || kind == ``Lean.Parser.Term.doCatch ||
       kind == ``Lean.Parser.Tactic.rintroPat.binder || kind == ``Lean.Parser.Tactic.rintro ||
       kind == ``Lean.Parser.Tactic.obtain || kind == ``Batteries.Tactic.byContra ||
-      kind == ``Lean.Parser.Tactic.mhave || kind == ``Lean.Parser.Tactic.mreplace then
-    some 2
+      kind == ``Lean.Parser.Tactic.mhave || kind == ``Lean.Parser.Tactic.mreplace ||
+      kind == ``«tacticBy_cases_:_» then
+    [2]
   else if kind == ``Lean.Parser.Term.typeAscription || kind == ``Lean.bracketedExplicitBinders ||
-      kind == ``Lean.Parser.Tactic.Grind.haveSilent then
-    some 3
-  else none
+      kind == ``Lean.Parser.Tactic.Grind.haveSilent || kind == ``termDepIfThenElse ||
+      kind == ``Lean.Parser.Tactic.tacDepIfThenElse || kind == ``Std.WP.tripleNotation then
+    [3]
+  else if kind == ``Lean.Parser.Term.structInst then [4]
+  else if kind == ``Lean.Parser.Tactic.clearValueHyp then [3, 5]
+  else []
 
-/-- The children of a node that name binders or match patterns, so a `_` there binds or matches
-anything instead of standing for part of a type: the names of `fun`, `∀`, `∃`, and bracketed
+/-- The children of a node that name binders or match patterns, so a `_` or `..` there binds or
+matches anything instead of standing for part of a type: the names of `fun`, `∀`, `∃`, and bracketed
 binders, Std.Do `⇓` binders, and `let` definitions, and the patterns of `match` alternatives,
 `let`, `if let`, and `do` bindings, and `for` loops. -/
 def bindingParts (stx : Syntax) : List Nat :=
@@ -568,29 +593,31 @@ def bindingParts (stx : Syntax) : List Nat :=
   else if kind == ``Lean.Parser.Term.doLetElse then [3]
   else []
 
-/-- Whether syntax in a written type has a hole, as `_`, `?_`, or `?x`, where a term goes, which
-leaves the type, or part of it, to be inferred: as the whole type, in parentheses, under a type
-ascription such as `(_ : Type)`, or inside a larger type, such as `List _` or `id _`. The
-children `bindingParts` lists are skipped, and so is the type a nested binder or ascription
-writes, which the rule checks where it is written. `fuel` bounds the depth it looks; past it,
-the syntax counts as having a hole. -/
+/-- Whether syntax in a written type has a hole, as `_`, `?_`, or `?x`, where a term goes, or as
+`..`, which fills the remaining arguments of an application, or the remaining fields of a structure
+instance, with holes. A hole leaves the type, or part of it, to be inferred: as the whole type, in
+parentheses, under a type ascription such as `(_ : Type)`, or inside a larger type, such as
+`List _`, `id _`, or `Prod ..`. The children `bindingParts` lists are skipped, and so are the types
+a nested node writes, which the rule checks where they are written. `fuel` bounds the depth it
+looks; past it, the syntax counts as having a hole. -/
 def hasTypeHole : Nat → Syntax → Bool
   | 0, _ => true
   | fuel + 1, stx =>
-    if stx.isOfKind ``Lean.Parser.Term.hole || stx.isOfKind ``Lean.Parser.Term.syntheticHole then
+    if stx.isOfKind ``Lean.Parser.Term.hole || stx.isOfKind ``Lean.Parser.Term.syntheticHole ||
+        stx.isOfKind ``Lean.Parser.Term.ellipsis ||
+        (stx.isOfKind ``Lean.Parser.Term.optEllipsis && stx[0].getNumArgs > 0) then
       true
     else
-      let skipped : List Nat := (typeIndex stx).toList ++ bindingParts stx
+      let skipped : List Nat := typeIndices stx ++ bindingParts stx
       (List.range stx.getNumArgs).any (fun (index : Nat) =>
         !skipped.contains index && hasTypeHole fuel stx[index])
 
 /-- The rule for written types: none has a hole where a term goes, since a hole leaves the type,
 or part of it, to be inferred. -/
 def holeTypeMessage (stx : Syntax) : Option String :=
-  if let some (index : Nat) := typeIndex stx then
-    if hasTypeHole (syntaxSize stx[index]) stx[index] then
-      some "a hole is not a type; write the type it stands for"
-    else none
+  if (typeIndices stx).any (fun (index : Nat) =>
+      hasTypeHole (syntaxSize stx[index]) stx[index]) then
+    some "a hole is not a type; write the type it stands for"
   else none
 
 /-- Syntax whose `binderIdent`s take their types from elsewhere: names for hypotheses that
@@ -605,8 +632,8 @@ def namingKinds : List SyntaxNodeKind :=
     ``Lean.Parser.Tactic.clearValueHyp, ``Lean.Parser.Tactic.frameAlt,
     ``Lean.unbracketedExplicitBinders, ``Lean.bracketedExplicitBinders]
 
-/-- The rule for any other syntax that binds a `binderIdent`, such as `conv`'s `ext` or Batteries'
-`∀ᵉ`: the binder rule does not accept it. The rule applies to the node that holds the name, not
+/-- The rule for any other syntax that binds a `binderIdent`, such as Batteries' `∀ᵉ`: the binder
+rule does not accept it. The rule applies to the node that holds the name, not
 to the `null` node that groups it. Syntax that binds a plain identifier is listed in the rules
 above, since an identifier that binds a name parses like one that refers to a name. -/
 def boundNameMessage (stx : Syntax) : Option String :=
@@ -623,14 +650,42 @@ def binderMessage (stx : Syntax) : Option String :=
   untypedBinderMessage stx <|> bannedBinderMessage stx <|> patternMessage stx <|>
     barePatternMessage stx <|> holeTypeMessage stx <|> boundNameMessage stx
 
-/-- Syntax rules for one node, given the role of the file it is in. -/
+/-- Node kinds that only structure syntax or hold a literal, so they bind no names and write no
+types. `null` and `group` nodes hold parts of the node around them, which has a kind of its
+own. A `choice` node holds the parses of ambiguous syntax, and the rules see every one, since
+`Syntax.topDown` visits each alternative. A hygiene node records the scope of a name the syntax
+around it leaves implicit, and a literal node holds one number, string, character, scientific, or
+name literal. -/
+def structuralKinds : List SyntaxNodeKind :=
+  [nullKind, groupKind, choiceKind, hygieneInfoKind, numLitKind, strLitKind, charLitKind,
+    scientificLitKind, nameLitKind]
+
+/-- The rule for syntax nobody has reviewed: every node's kind is structural or on
+`reviewedSyntax`, so syntax whose names and types the binder rule might not see fails closed.
+Atoms and identifiers are not nodes. -/
+def unreviewedMessage (stx : Syntax) : Option String :=
+  match stx with
+  | .node _ kind _ =>
+    if structuralKinds.contains kind || reviewedSyntax.contains kind then none
+    else
+      some (s!"syntax `{kind}` has not been reviewed for the binder rule; write it with " ++
+        "reviewed syntax, or check that every name it binds and every type it writes is " ++
+        "checked, then add it to `reviewedSyntax` in `Policy.lean`")
+  | _ => none
+
+/-- The finding for a keyword the file's role bans, when the syntax is one. -/
+def atomMessages (role : Role) (stx : Syntax) : List String :=
+  match stx with
+  | .atom _ value =>
+    (bannedAtomRemedy? role value).toList.map (fun (remedy : String) =>
+      s!"banned keyword `{value}`; {remedy}")
+  | _ => []
+
+/-- Syntax rules for one node, given the role of the file it is in. A node whose kind has not
+been reviewed is reported only when no other rule reports it or one of its own keywords, so
+syntax a rule bans gets only that rule's finding. -/
 def nodeMessages (role : Role) (stx : Syntax) : List String :=
-  let atomRule : List String :=
-    match stx with
-    | .atom _ value =>
-      (bannedAtomRemedy? role value).toList.map (fun (remedy : String) =>
-        s!"banned keyword `{value}`; {remedy}")
-    | _ => []
+  let atomRule : List String := atomMessages role stx
   let attributeRule : List String :=
     match attributeName? stx with
     | some name =>
@@ -648,7 +703,10 @@ def nodeMessages (role : Role) (stx : Syntax) : List String :=
       ["native evaluation bypasses the kernel; use plain `decide`"]
     else []
   let binderRule : List String := (binderMessage stx).toList
-  atomRule ++ attributeRule ++ simpRule ++ nativeRule ++ binderRule
+  let messages : List String := atomRule ++ attributeRule ++ simpRule ++ nativeRule ++ binderRule
+  let keywordReported : Bool :=
+    stx.getArgs.any (fun (child : Syntax) => !(atomMessages role child).isEmpty)
+  if messages.isEmpty && !keywordReported then (unreviewedMessage stx).toList else messages
 
 /-- Findings for every node of one command. -/
 def commandFindings (path : FilePath) (fileMap : FileMap) (role : Role) (command : Syntax) :
