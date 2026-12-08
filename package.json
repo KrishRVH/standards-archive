@@ -23,8 +23,5 @@
     "oxfmt": "0.81.0",
     "remark-frontmatter": "^5.0.0",
     "remark-gfm": "^4.0.1"
-  },
-  "overrides": {
-    "js-yaml": "^5.5.0"
   }
 }
