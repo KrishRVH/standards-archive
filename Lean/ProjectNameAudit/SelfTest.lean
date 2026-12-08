@@ -5,9 +5,10 @@ import ProjectNameAudit.Source
 # Audit self-test
 
 Proves that audit rules fire. Each case is a small project: a specification
-module and a library module that imports it, which together break one rule. The
-case runs the format, source, and environment checks on that project, with its
-own policy exceptions, and must report a finding containing each expected text.
+module and a library module that imports it, which together break one rule, in one
+or more of its forms. The case runs the format, source, and environment checks on
+that project, with its own policy exceptions, and must report a finding containing
+each expected text.
 Control cases must produce no finding at all, so the rules also prove they do
 not fire on compliant code. Each case runs in its own process, since every
 import of a module in one process keeps another copy of it in memory, and in a
@@ -41,6 +42,13 @@ structure SelfTestCase where
   exceptions : Exceptions := {}
   /-- Where the modules compile to, relative to the case's project directory. -/
   buildDir : String := ".lake/build/lib/lean"
+  /-- The roles of the owned modules the environment rules cover, by default those the
+  `environment` check covers. -/
+  roles : List Role := [.spec, .library, .executable]
+  /-- Further owned modules, each its name and complete source, compiled in order after the
+  library module. The last one, if any, is the root the environment rules import in place of the
+  library module, so it imports the others. -/
+  modules : List (Name × String) := []
   /-- Whether some declaration's compiled code must reach a compiler-generated function. A control
   that sets it fails unless it exercises the walk of generated code. -/
   reachesGenerated : Bool := false
@@ -232,7 +240,7 @@ def libraryCases : List (String × String × List String) :=
          "def quadruple (count : Nat) : Nat :=",
          "  let twice := double count",
          "  double twice"]),
-      ["let or have without a type"]⟩,
+      ["let, have, where, or let rec definition without a type"]⟩,
     ⟨"untyped intro", withDecl (lines
         ["/-- A fact. -/",
          "theorem double_all : ∀ (count : Nat), double count = count + count := by",
@@ -278,6 +286,760 @@ def libraryCases : List (String × String × List String) :=
          "abbrev quadruple (count : Nat) :=",
          "  double (double count)"]),
       ["definition without a result type"]⟩,
+    ⟨"untyped binders in definitions", withDecl (lines
+        ["/-- Quadruples, under a contract clause that binds an untyped name. -/",
+         "def quadruple (count : Nat) : Nat",
+         "  given bound",
+         "  := double (double count)",
+         "",
+         "example := double 2",
+         "",
+         "/-- A pair with an untyped field. -/",
+         "structure Pair where",
+         "  first := 0",
+         "",
+         "example : { count // count > 0 } := ⟨1, by decide⟩",
+         "",
+         "/-- Adds a count to its triple, through untyped helpers. -/",
+         "def quadrupleAgain (count : Nat) : Nat :=",
+         "  triple count + go count 0",
+         "where",
+         "  /-- Triples. -/",
+         "  triple value : Nat := value * 3",
+         "  /-- Adds a count to a total. -/",
+         "  go",
+         "    | 0, total => total",
+         "    | steps + 1, total => go steps (total + 1)",
+         "",
+         "example : Inhabited (Nat → Nat) where",
+         "  default value := value"]),
+      ["declaration binder without a type", "definition without a result type",
+        "structure field without a type", "subtype binder without a type",
+        "let, have, where, or let rec binder without a type",
+        "let, have, where, or let rec definition without a type",
+        "structure instance field binder without a type"]⟩,
+    ⟨"untyped parenthesized structure field", withDecl (lines
+        ["/-- A pair with an untyped field. -/",
+         "structure Pair where",
+         "  (first := 0)"]),
+      ["structure field without a type"]⟩,
+    ⟨"untyped do and ⇓ binders", withDecl (lines
+        ["example : IO Unit := do",
+         "  try",
+         "    pure ()",
+         "  catch error =>",
+         "    throw error",
+         "  erased count := 1",
+         "  pure ()",
+         "",
+         "open Std.Do in",
+         "example : PostCond Nat .pure := ⇓ count => ⌜count = 1⌝"])
+        ("import Std.Do\n" ++ cleanSource),
+      ["catch without a type", "erased binding without a type", "⇓ binder without a type"]⟩,
+    ⟨"untyped ⇓? binder", withDecl (lines
+        ["open Std.Do in",
+         "example : PostCond Nat .pure := ⇓? count => ⌜count = 1⌝"])
+        ("import Std.Do\n" ++ cleanSource),
+      ["⇓ binder without a type"]⟩,
+    ⟨"untyped tactic binders", withDecl (lines
+        ["example : ∀ (count : Nat), True := by",
+         "  intro",
+         "  trivial",
+         "",
+         "example : (fun (count : Nat) => count) = id := by",
+         "  funext count",
+         "  rfl",
+         "",
+         "example : ∀ (count : Nat), True := by",
+         "  rintro count",
+         "  trivial",
+         "",
+         "example : (fun (count : Nat) => count) = id := by",
+         "  ext",
+         "  rfl",
+         "",
+         "example : (fun (count : Nat) => count) = id := by",
+         "  ext1",
+         "  rfl",
+         "",
+         "example : (fun (count : Nat) => count + 0) = id := by",
+         "  conv =>",
+         "    lhs",
+         "    ext count"]),
+      ["intro without a type", "funext without a type", "pattern introduced without a type",
+        "ext without patterns introduces variables without types",
+        "ext1 without patterns introduces variables without types",
+        "name bound by syntax that the binder rule does not accept"]⟩,
+    ⟨"funext without a variable", withDecl (lines
+        ["example : (fun (count : Nat) => count) = id := by",
+         "  funext",
+         "  rfl"]),
+      ["funext without a type"]⟩,
+    ⟨"obtain without a value", withDecl (lines
+        ["example (h : ∃ (count : Nat), count = 1) : True := by",
+         "  obtain ⟨count, hCount⟩",
+         "  trivial"]),
+      ["pattern introduced without a type"]⟩,
+    ⟨"binder forms that cannot state a type", withDecl (lines
+        ["example : Nat → Nat := fun",
+         "  | 0 => 1",
+         "  | count + 1 => count",
+         "",
+         "example : ∀ (count : Nat), count = count := by",
+         "  intro",
+         "  | count => rfl",
+         "",
+         "example : IO Unit := do",
+         "  try",
+         "    pure ()",
+         "  catch",
+         "    | error => throw error",
+         "",
+         "example : Inhabited (Nat → Nat) where",
+         "  default",
+         "    | 0 => 1",
+         "    | count + 1 => count",
+         "",
+         "example : ∀ (count : Nat), count = count := by",
+         "  intros count",
+         "  rfl",
+         "",
+         "example : ∀ count ∈ [1, 2], count > 0 := by",
+         "  decide",
+         "",
+         "example : (· + 1) 1 = 2 := by",
+         "  rfl",
+         "",
+         "/-- Counts down. -/",
+         "def countdown : Nat → Nat",
+         "  | 0 => 0",
+         "  | count + 1 => countdown count",
+         "termination_by count => count",
+         "",
+         "example (count : Nat) : count = count := by",
+         "  generalize h : count = other",
+         "  rfl",
+         "",
+         "example : True := by",
+         "  extract_lets value",
+         "  trivial"]),
+      ["fun with match alternatives", "intro with match alternatives",
+        "catch with match alternatives", "structure instance field with match alternatives",
+        "intros cannot state types", "binder predicate cannot state",
+        "`·` stands for an argument without a type", "termination_by binders cannot state types",
+        "generalize cannot state", "extract_lets cannot state"]⟩,
+    ⟨"∃ binder predicate", withDecl (lines
+        ["example : ∃ count > 0, count = 1 :=",
+         "  ⟨1, by decide, rfl⟩"]),
+      ["binder predicate cannot state"]⟩,
+    ⟨"conv extract_lets", withDecl (lines
+        ["example : True := by",
+         "  conv =>",
+         "    extract_lets value"]),
+      ["extract_lets cannot state"]⟩,
+    ⟨"patterns that destructure nothing", withDecl (lines
+        ["example : Nat :=",
+         "  let (count) := 1",
+         "  count",
+         "",
+         "example : IO Unit := do",
+         "  let (count) ← pure 1",
+         "  let other := count | pure ()",
+         "  if let third := other then pure () else pure ()",
+         "  for fourth in [third] do",
+         "    pure ()",
+         "",
+         "example : True := by",
+         "  obtain h := trivial",
+         "  exact h",
+         "",
+         "example : True := by",
+         "  rcases trivial with h",
+         "  exact h"]),
+      ["let or have pattern that destructures nothing", "do pattern that destructures nothing",
+        "`|` alternative never runs", "`else` branch never runs",
+        "for loop variable without a type", "obtain pattern that destructures nothing",
+        "rcases pattern that destructures nothing"]⟩,
+    ⟨"term if let pattern that destructures nothing", withDecl (lines
+        ["example : Nat := if let count := 1 then count else 0"]),
+      ["`else` branch never runs"]⟩,
+    ⟨"named pattern that destructures nothing", withDecl (lines
+        ["example : Nat :=",
+         "  let count@_ := 1",
+         "  count"]),
+      ["let or have pattern that destructures nothing"]⟩,
+    ⟨"pattern with an empty type ascription", withDecl (lines
+        ["example : Nat :=",
+         "  let (count :) := 1",
+         "  count"]),
+      ["let or have pattern that destructures nothing"]⟩,
+    ⟨"hole pattern", withDecl (lines
+        ["example : Nat :=",
+         "  let (_) := 1",
+         "  0"]),
+      ["let or have pattern that destructures nothing"]⟩,
+    ⟨"obtain pattern in parentheses", withDecl (lines
+        ["example : True := by",
+         "  obtain (h) := trivial",
+         "  exact h"]),
+      ["obtain pattern that destructures nothing"]⟩,
+    ⟨"explicit obtain pattern", withDecl (lines
+        ["example : True := by",
+         "  obtain @h := trivial",
+         "  exact h"]),
+      ["obtain pattern that destructures nothing"]⟩,
+    ⟨"obtain hole pattern", withDecl (lines
+        ["example : True := by",
+         "  obtain _ := trivial",
+         "  trivial"]),
+      ["obtain pattern that destructures nothing"]⟩,
+    ⟨"obtain without a pattern", withDecl (lines
+        ["example : True := by",
+         "  obtain := trivial",
+         "  trivial"]),
+      ["obtain pattern that destructures nothing"]⟩,
+    ⟨"binder with an empty type ascription", withDecl (lines
+        ["example : Nat → Nat := fun (count :) => count"]),
+      ["fun binder without a type"]⟩,
+    ⟨"identifier binders without types", withDecl (lines
+        ["example : True := by",
+         "  mhave h := trivial",
+         "  mreplace h := trivial",
+         "  mspecialize_pure h => g",
+         "  mdup h => g",
+         "  trivial",
+         "",
+         "example : Nat := let_mvar% ?count := 1; 2",
+         "",
+         "example (e : Nat) : Bool :=",
+         "  match_expr e with",
+         "  | whole@Nat.succ _ => true",
+         "  | _ => false"])
+        ("import Std.Tactic.Do\n" ++ cleanSource),
+      ["mhave without a type", "mreplace without a type", "mspecialize_pure cannot state",
+        "mdup cannot state", "let_mvar% binds a metavariable", "match_expr and let_expr patterns"]⟩,
+    ⟨"match_expr pattern argument", withDecl (lines
+        ["example (e : Nat) : Bool :=",
+         "  match_expr e with",
+         "  | Nat.succ previous => true",
+         "  | _ => false"]),
+      ["match_expr and let_expr patterns"]⟩,
+    ⟨"Batteries tactics without patterns or types", withDecl (lines
+        ["example (p : Prop) (h : ¬¬p) : p := by",
+         "  by_contra",
+         "  exact h ‹_›",
+         "",
+         "example (f : Nat → Nat) (g : Nat → Nat) (h : ∀ (x : Nat), f x = g x) : f = g := by",
+         "  rcongr",
+         "  exact h _"])
+        ("import Batteries.Tactic.Congr\nimport Batteries.Tactic.Init\n" ++ cleanSource),
+      ["by_contra without a type", "rcongr without patterns"]⟩,
+    ⟨"congr with without patterns", withDecl (lines
+        ["example (f : Nat → Nat) (g : Nat → Nat) (h : ∀ (x : Nat), f x = g x) : f = g := by",
+         "  congr with",
+         "  exact h _"])
+        ("import Batteries.Tactic.Congr\nimport Batteries.Tactic.Init\n" ++ cleanSource),
+      ["congr without patterns"]⟩,
+    ⟨"untyped by_contra pattern", withDecl (lines
+        ["example (p : Prop) (h : ¬¬p) : p := by",
+         "  by_contra hn",
+         "  exact h hn"])
+        ("import Batteries.Tactic.Congr\nimport Batteries.Tactic.Init\n" ++ cleanSource),
+      ["pattern introduced without a type"]⟩,
+    ⟨"untyped rcongr pattern", withDecl (lines
+        ["example (f : Nat → Nat) (g : Nat → Nat) (h : ∀ (x : Nat), f x = g x) : f = g := by",
+         "  rcongr x",
+         "  exact h x"])
+        ("import Batteries.Tactic.Congr\nimport Batteries.Tactic.Init\n" ++ cleanSource),
+      ["pattern introduced without a type"]⟩,
+    ⟨"hole result type", withDecl (lines
+        ["example : _ := (1 : Nat)"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole result type in parentheses", withDecl (lines
+        ["example : (_) := (1 : Nat)"]),
+      ["a hole is not a type"]⟩,
+    ⟨"synthetic hole type", withDecl (lines
+        ["example : Nat :=",
+         "  let count : ?_ := 1",
+         "  count"]),
+      ["a hole is not a type"]⟩,
+    ⟨"named synthetic hole type", withDecl (lines
+        ["example : Nat :=",
+         "  let count : ?width := 1",
+         "  count"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole suffices type", withDecl (lines
+        ["example : True := by",
+         "  suffices h : _ by trivial",
+         "  trivial"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole fun binder type", withDecl (lines
+        ["example : Nat → Nat := fun (count : _) => count"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole explicit binder type", withDecl (lines
+        ["example (count : _) : Nat := 0"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole implicit binder type", withDecl (lines
+        ["example {count : _} : Nat := 0"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole strict implicit binder type", withDecl (lines
+        ["example ⦃count : _⦄ : Nat := 0"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole instance binder type", withDecl (lines
+        ["example [_] : Nat := 0"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole ∃ binder type", withDecl (lines
+        ["example : Prop := ∃ count : _, count = 1"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole bracketed ∃ binder type", withDecl (lines
+        ["example : Prop := ∃ (count : _), count = 1"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole subtype binder type", withDecl (lines
+        ["example : Type := { count : _ // count = 1 }"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole catch type", withDecl (lines
+        ["example : IO Unit := do",
+         "  try",
+         "    pure ()",
+         "  catch error : _ =>",
+         "    throw error"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole rintro pattern type", withDecl (lines
+        ["example : ∀ (count : Nat), True := by",
+         "  rintro (count : _)",
+         "  trivial"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole rintro type", withDecl (lines
+        ["example : ∀ (count : Nat), True := by",
+         "  rintro count : _",
+         "  trivial"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole obtain type", withDecl (lines
+        ["example : True := by",
+         "  obtain h : _ := trivial",
+         "  trivial"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole rcases pattern type", withDecl (lines
+        ["example : True := by",
+         "  rcases trivial with h : _",
+         "  trivial"]),
+      ["a hole is not a type"]⟩,
+    ⟨"hole by_contra type", withDecl (lines
+        ["example (p : Prop) (h : ¬¬p) : p := by",
+         "  by_contra hn : _",
+         "  exact h hn"])
+        ("import Batteries.Tactic.Congr\nimport Batteries.Tactic.Init\n" ++ cleanSource),
+      ["a hole is not a type"]⟩,
+    ⟨"hole mhave type", withDecl (lines
+        ["example : True := by",
+         "  mhave h : _ := trivial",
+         "  trivial"])
+        ("import Std.Tactic.Do\n" ++ cleanSource),
+      ["a hole is not a type"]⟩,
+    ⟨"hole mreplace type", withDecl (lines
+        ["example : True := by",
+         "  mreplace h : _ := trivial",
+         "  trivial"])
+        ("import Std.Tactic.Do\n" ++ cleanSource),
+      ["a hole is not a type"]⟩,
+    ⟨"hole grind have type", withDecl (lines
+        ["example : True := by",
+         "  grind =>",
+         "    have h : _",
+         "    finish"]),
+      ["a hole is not a type"]⟩,
+    ⟨"several targets bound without destructuring", withDecl (lines
+        ["example : True := by",
+         "  obtain ⟨h, g⟩ := trivial, trivial",
+         "  exact h",
+         "",
+         "example : Nat := by",
+         "  obtain ⟨first, second⟩ := (1 : Nat), (2 : Nat)",
+         "  exact first + second",
+         "",
+         "example : True := by",
+         "  obtain ⟨⟨h⟩, g⟩ := trivial, trivial",
+         "  exact g",
+         "",
+         "example : True := by",
+         "  obtain ⟨first, second, third⟩ := trivial, trivial, trivial",
+         "  exact first"]),
+      ["obtain with several targets binds one without destructuring it"]⟩,
+    ⟨"first of several targets bound without destructuring", withDecl (lines
+        ["example : True := by",
+         "  obtain ⟨h, (g : True)⟩ := trivial, trivial",
+         "  exact h"]),
+      ["obtain with several targets binds one without destructuring it"]⟩,
+    ⟨"alternatives over several targets", withDecl (lines
+        ["example : True := by",
+         "  obtain ⟨(h : True), (g : True)⟩ | ⟨(h : True), (g : True)⟩ := trivial, trivial",
+         "  trivial"]),
+      ["obtain with several targets binds one without destructuring it"]⟩,
+    ⟨"rcases with several targets and one type", withDecl (lines
+        ["example : True := by",
+         "  rcases ⟨trivial, trivial⟩, trivial with ⟨(h : True), (g : True)⟩ : True ∧ True",
+         "  exact h"]),
+      ["rcases with several targets binds one without destructuring it"]⟩,
+    ⟨"last of several targets bound without destructuring", withDecl (lines
+        ["example : True := by",
+         "  obtain ⟨(h : True), g⟩ := trivial, trivial",
+         "  exact g"]),
+      ["obtain with several targets binds one without destructuring it"]⟩,
+    ⟨"target without a component", withDecl (lines
+        ["example : True := by",
+         "  obtain ⟨(h : True)⟩ := trivial, trivial",
+         "  exact h"]),
+      ["obtain with several targets binds one without destructuring it"]⟩,
+    ⟨"several targets with one type", withDecl (lines
+        ["example : True := by",
+         "  obtain ⟨(h : True), (g : True)⟩ : True ∧ True := ⟨trivial, trivial⟩, trivial",
+         "  exact h"]),
+      ["obtain with several targets binds one without destructuring it"]⟩,
+    ⟨"rcases with several targets", withDecl (lines
+        ["example : True := by",
+         "  rcases trivial, trivial with ⟨h, g⟩",
+         "  exact h",
+         "",
+         "example : True := by",
+         "  rcases trivial, trivial",
+         "  trivial"]),
+      ["rcases with several targets binds one without destructuring it"]⟩,
+    ⟨"untyped erased binding with ←", withDecl (lines
+        ["example : IO Unit := do",
+         "  erased count ← pure 1",
+         "  erased mut other ← pure 2",
+         "  pure ()"]),
+      ["erased binding without a type; write `erased name : Type ←"]⟩,
+    ⟨"holes under type ascriptions", withDecl (lines
+        ["example : Nat :=",
+         "  let count : (_ :) := 1",
+         "  count",
+         "",
+         "example : Nat → Nat := fun (count : (_ :)) => count",
+         "",
+         "example : Nat → Nat := by",
+         "  intro (count : (_ :))",
+         "  exact count",
+         "",
+         "example : True :=",
+         "  have h : (_ :) := trivial",
+         "  h",
+         "",
+         "example : ∀ count : (_ :), count = count := fun (count : Nat) => rfl",
+         "",
+         "example : Nat :=",
+         "  let count : (_ : Type) := 1",
+         "  count",
+         "",
+         "example : Nat :=",
+         "  let count : (?_ : Type) := 1",
+         "  count"]),
+      ["a hole is not a type"]⟩,
+    ⟨"holes inside larger types", withDecl (lines
+        ["example : List Nat :=",
+         "  let items : List _ := [1]",
+         "  items",
+         "",
+         "example : Nat :=",
+         "  let count : id _ := (1 : Nat)",
+         "  count"]),
+      ["a hole is not a type"]⟩,
+    ⟨"typed binder forms control", withDecl (lines
+        ["example : Nat :=",
+         "  let twice (count : Nat) : Nat := count + count",
+         "  twice 1",
+         "",
+         "example : Nat :=",
+         "  go [1, 2]",
+         "where",
+         "  /-- Adds the counts. -/",
+         "  go : List Nat → Nat",
+         "    | [] => 0",
+         "    | head :: tail => head + go tail",
+         "",
+         "example : { count : Nat // count > 0 } := ⟨1, by decide⟩",
+         "",
+         "example : Inhabited (Nat → Nat) where",
+         "  default (count : Nat) := count",
+         "",
+         "example : IO Unit := do",
+         "  try",
+         "    pure ()",
+         "  catch error : IO.Error =>",
+         "    throw error",
+         "  let (first, second) : Nat × Nat ← pure (1, 2)",
+         "  for (count : Nat) in [first, second] do",
+         "    if let some _ := some count then",
+         "      pure ()",
+         "  let some _ := some first | pure ()",
+         "  pure ()",
+         "",
+         "example (pair : Nat × Nat) : Nat :=",
+         "  let (first, second) := pair",
+         "  first + second",
+         "",
+         "example : (fun (count : Nat) => count) = id := by",
+         "  ext (count : Nat)",
+         "  rfl",
+         "",
+         "example : ∀ (count : Nat) (other : Nat), count + other = other + count := by",
+         "  rintro (count : Nat) (other : Nat)",
+         "  omega",
+         "",
+         "example : ∀ (count : Nat) (other : Nat), count + other = other + count := by",
+         "  rintro count other : Nat",
+         "  omega",
+         "",
+         "example : 1 = 1 ∨ 2 = 2 → True := by",
+         "  rintro (first | second : 1 = 1 ∨ 2 = 2) <;> trivial",
+         "",
+         "example (h : ∃ (count : Nat), count = 1) : True := by",
+         "  obtain ⟨count, hCount⟩ := h",
+         "  trivial",
+         "",
+         "example (h : 1 = 1 ∨ 2 = 2) : True := by",
+         "  rcases h with first | second <;> trivial",
+         "",
+         "example (count : Nat) : True := by",
+         "  rcases h : count with _ | previous <;> trivial",
+         "",
+         "example (count : Nat) : count + 0 = count := by",
+         "  cases count with",
+         "  | zero => rfl",
+         "  | succ previous => rfl",
+         "",
+         "example (count : Nat) : count + 0 = count := by",
+         "  induction count",
+         "  case zero => rfl",
+         "  case succ previous ih => rfl",
+         "",
+         "example (count : Nat) : count + 0 = count := by",
+         "  cases count",
+         "  next => rfl",
+         "  next previous => rfl",
+         "",
+         "example (count : Nat) : count + 0 = count := by",
+         "  cases count",
+         "  · rfl",
+         "  · rename_i previous",
+         "    rfl",
+         "",
+         "example (count : Nat) : count + 0 = count := by",
+         "  cases count",
+         "  · rfl",
+         "  · conv =>",
+         "      next previous => rw [Nat.add_zero]",
+         "",
+         "example (f : Nat → Nat) (h : ∀ (value : Nat), f value = 0) (count : Nat) :",
+         "    f count = 0 := by",
+         "  cases count",
+         "  · exact h 0",
+         "  · grind =>",
+         "      rename_i previous",
+         "      finish",
+         "",
+         "example (f : Nat → Nat) (h : ∀ (value : Nat), f value = 0) (count : Nat) :",
+         "    f count = 0 := by",
+         "  cases count",
+         "  · exact h 0",
+         "  · grind =>",
+         "      next previous => finish",
+         "",
+         "example : True := by",
+         "  obtain ⟨count, hCount⟩ : ∃ (count : Nat), count = 1",
+         "  · exact ⟨1, rfl⟩",
+         "  · trivial",
+         "",
+         "example (h : ∃ (count : Nat), count = 1) : True := by",
+         "  have ⟨count, hCount⟩ := h",
+         "  trivial",
+         "",
+         "example (count : Nat) (other : Nat) (h : count + 1 = other + 1) : count = other := by",
+         "  injection h with hEq",
+         "",
+         "example (count : Nat) : count = count := by",
+         "  if h : count = 0 then rfl else rfl",
+         "",
+         "example (count : Nat) : Nat :=",
+         "  if h : count = 0 then 0 else count",
+         "",
+         "example : True := by",
+         "  let count : Nat := 1",
+         "  clear_value (h : count = 1)",
+         "  trivial",
+         "",
+         "example : True := by",
+         "  by_cases h : 1 = 1 <;> trivial",
+         "",
+         "example (count : Nat) : count = count := by",
+         "  match h : count with",
+         "  | 0 => rfl",
+         "  | previous + 1 => rfl",
+         "",
+         "example : ∃ (count : Nat) (other : Nat), count = other := ⟨1, 1, rfl⟩",
+         "",
+         "example : ∃ count other : Nat, count = other := ⟨1, 1, rfl⟩",
+         "",
+         "",
+         "example : IO Unit := do",
+         "  let mut count : Nat := 0",
+         "  count := 1",
+         "  count ← pure 2",
+         "  (count) := 3",
+         "  (count) ← pure 4",
+         "  let mut (first, second) : Nat × Nat := (1, 2)",
+         "  (first, second) := (count, count)",
+         "  let (third : Nat) ← pure 3",
+         "  let (fourth) : Nat ← pure 4",
+         "  for (left, right) in [(first, second)] do",
+         "    count := count + left + right + third + fourth",
+         "  for h : (value : Nat) in [count] do",
+         "    count := count + value",
+         "  let Nat.zero := count | pure ()",
+         "  let whole@(some part) := some count | pure ()",
+         "  if let some value := some whole then",
+         "    pure ()",
+         "  pure ()",
+         "",
+         "example (count : Nat) : Nat := if let some value := some count then value else 0",
+         "",
+         "example (count : Nat) (h : count = 1) : count + 0 = 1 := by",
+         "  obtain rfl := h",
+         "  rfl",
+         "",
+         "example (h : True) : True := by",
+         "  obtain - := h",
+         "  trivial",
+         "",
+         "example (h : 1 = 1 ∨ 2 = 2) : True := by",
+         "  obtain first | second := h <;> trivial",
+         "",
+         "example (h : 1 = 1) : True := by",
+         "  obtain hOne : 1 = 1 := h",
+         "  trivial",
+         "",
+         "example (h : 1 = 1) : True := by",
+         "  obtain (hOne : 1 = 1) := h",
+         "  trivial",
+         "",
+         "example (h : 1 = 1) : True := by",
+         "  rcases h with hOne : 1 = 1",
+         "  trivial",
+         "",
+         "example (h : ∃ (count : Nat), count = 1) : True := by",
+         "  rcases h with ⟨count, hCount⟩",
+         "  trivial",
+         "",
+         "example : Nat := (1 :)",
+         "",
+         "example : Nat :=",
+         "  let (count) : Nat := 1",
+         "  count",
+         "",
+         "open Lean in",
+         "example (e : Expr) : Bool :=",
+         "  match_expr e with",
+         "  | Nat.succ _ => true",
+         "  | _ => false",
+         "",
+         "example : True := by",
+         "  suffices h : 1 = 1 by trivial",
+         "  rfl",
+         "",
+         "example (p : Prop) (h : ¬¬p) : p := by",
+         "  by_contra hn : ¬p",
+         "  exact h hn",
+         "",
+         "example (f : Nat → Nat) (g : Nat → Nat) (h : ∀ (x : Nat), f x = g x) : f = g := by",
+         "  rcongr (x : Nat)",
+         "  exact h x",
+         "",
+         "example (f : Nat → Nat) (g : Nat → Nat) (h : ∀ (x : Nat), f x = g x) : f = g := by",
+         "  congr with (x : Nat)",
+         "  exact h x",
+         "",
+         "example (p : Prop) (h : ¬¬p) : p := by",
+         "  by_contra (hn : ¬p)",
+         "  exact h hn",
+         "",
+         "example : True := by",
+         "  obtain ⟨⟨hA, hB⟩, (hC : True)⟩ := (⟨trivial, trivial⟩ : True ∧ True), trivial",
+         "  trivial",
+         "",
+         "example : True := by",
+         "  obtain (⟨⟨hA, hB⟩, (hC : True)⟩) := (⟨trivial, trivial⟩ : True ∧ True), trivial",
+         "  trivial",
+         "",
+         "example : True := by",
+         "  obtain @⟨⟨hA, hB⟩, (hC : True)⟩ := (⟨trivial, trivial⟩ : True ∧ True), trivial",
+         "  trivial",
+         "",
+         "example : True := by",
+         "  obtain ⟨(hC : True), hA, hB⟩ := trivial, (⟨trivial, trivial⟩ : True ∧ True)",
+         "  trivial",
+         "",
+         "example : True := by",
+         "  rcases (⟨trivial, trivial⟩ : True ∧ True), trivial with ⟨⟨hA, hB⟩, (hC : True)⟩",
+         "  trivial",
+         "",
+         "example : IO Unit := do",
+         "  erased count : Nat ← pure 1",
+         "  pure ()",
+         "",
+         "open Std.WP in",
+         "example : ⦃True⦄ (pure 1 : Id Nat) ⦃fun (r : Nat) => r = 1⦄ := by",
+         "  vcgen frames",
+         "    | pure value => True",
+         "  all_goals trivial",
+         "",
+         "open Std.Do in",
+         "example : PostCond Nat .pure := ⇓ (count : Nat) => ⌜count = 1⌝"])
+        ("import Batteries.Tactic.Congr\nimport Batteries.Tactic.Init\nimport Std.Do\n" ++
+          "import Std.WP\n" ++ cleanSource),
+      []⟩,
+    ⟨"holes that bind or match nothing in types control", withDecl (lines
+        ["example : (fun (_ : Nat) => True) 0 := trivial",
+         "",
+         "example : ∀ _ : Nat, True := fun (_ : Nat) => trivial",
+         "",
+         "example : ∃ _ : Nat, True := ⟨0, trivial⟩",
+         "",
+         "example : (_ : Nat) → True := fun (_ : Nat) => trivial",
+         "",
+         "example : {_ : Nat} → True := trivial",
+         "",
+         "example : ⦃_ : Nat⦄ → True := fun ⦃_ : Nat⦄ => trivial",
+         "",
+         "example (count : Nat) : (match count with | 0 => True | _ => True) := by",
+         "  cases count <;> trivial",
+         "",
+         "example : (let _ : Nat := 1; True) := trivial",
+         "",
+         "example : (let (_, _) : Nat × Nat := (1, 2); True) := trivial",
+         "",
+         "example (count : Nat) : (if let some _ := some count then True else False) := trivial",
+         "",
+         "example : (Id.run do",
+         "    let mut total : Nat := 0",
+         "    for (_ : Nat) in [1, 2] do",
+         "      total := total + 1",
+         "    let (_, _) : Nat × Nat ← pure (1, 2)",
+         "    let some _ := some total | pure 0",
+         "    if let some _ := some total then",
+         "      total := total + 1",
+         "    return total) = 3 := rfl",
+         "",
+         "open Std.Do in",
+         "example : (⇓ (_ : Nat) => ⌜True⌝ : PostCond Nat .pure) =",
+         "    (⇓ (_ : Nat) => ⌜True⌝) := rfl",
+         "",
+         "open Std.Do in",
+         "example : (⇓? (_ : Nat) => ⌜True⌝ : PostCond Nat .pure) =",
+         "    (⇓? (_ : Nat) => ⌜True⌝) := rfl",
+         "",
+         "example : Type _ := Nat"])
+        ("import Std.Do\n" ++ cleanSource),
+      []⟩,
     ⟨"set_option", withDecl (lines
         ["set_option maxHeartbeats 400000 in",
          "/-- A fact. -/",
@@ -427,6 +1189,13 @@ def zeroSpec : String :=
      "    (hSecond : ZeroSpec second) : first = second :=",
      "  hFirst.trans hSecond.symm"]) cleanSpec
 
+/-- A contract that no theorem binds, inserted into the clean specification. -/
+def unusedSpec : String :=
+  withDecl (lines
+    ["/-- `identity` returns its count. -/",
+     "def UnusedSpec (identity : Nat → Nat) : Prop :=",
+     "  ∀ (count : Nat), identity count = count"]) cleanSpec
+
 /-- A two-argument definition, for theorems that meet a contract for a constant only at some of
 its arguments. -/
 def subtraction : String :=
@@ -438,7 +1207,71 @@ def subtraction : String :=
 
 /-- Cases that need their own specification module or build directory. -/
 def specCases : List SelfTestCase :=
-  [{ name := "hypothesis in a contract theorem", spec := tripleSpec,
+  [{ name := "contract theorem in a test module", spec := tripleSpec,
+      source := withDecl (lines
+        ["/-- Triples. -/",
+         "def triple (count : Nat) : Nat :=",
+         "  count + count + count"]),
+      modules := [(`ProjectNameTests.SelfTest, lines
+        ["import ProjectName.SelfTest",
+         "",
+         "/-! Tests. -/",
+         "",
+         "namespace SelfTest",
+         "",
+         "/-- `triple` meets its contract, in a module whose theorems meet no contract. -/",
+         "theorem triple_spec : TripleSpec triple := by",
+         "  intro (count : Nat)",
+         "  rfl",
+         "",
+         "end SelfTest"])],
+      expected := ["SelfTest.triple: meets no contract"] },
+    { name := "contract theorem in an executable module control", spec := tripleSpec,
+      source := cleanSource,
+      modules := [(`ProjectNameMain.SelfTest, lines
+        ["import ProjectName.SelfTest",
+         "",
+         "/-! Executable. -/",
+         "",
+         "namespace SelfTest",
+         "",
+         "/-- Triples. -/",
+         "def triple (count : Nat) : Nat :=",
+         "  count + count + count",
+         "",
+         "/-- `triple` meets its contract. -/",
+         "theorem triple_spec : TripleSpec triple := by",
+         "  intro (count : Nat)",
+         "  rfl",
+         "",
+         "end SelfTest"])],
+      expected := [] },
+    { name := "contract theorem in an executable module, test environment control",
+      spec := tripleSpec, roles := [.tests],
+      source := withDecl (lines
+        ["/-- Triples. -/",
+         "def triple (count : Nat) : Nat :=",
+         "  count + count + count"]),
+      modules :=
+        [(`ProjectNameMain.SelfTest, lines
+          ["import ProjectName.SelfTest",
+           "",
+           "/-! Executable. -/",
+           "",
+           "namespace SelfTest",
+           "",
+           "/-- `triple` meets its contract. -/",
+           "theorem triple_spec : TripleSpec triple := by",
+           "  intro (count : Nat)",
+           "  rfl",
+           "",
+           "end SelfTest"]),
+          (`ProjectNameTests.SelfTest, lines
+          ["import ProjectName.SelfTest",
+           "",
+           "/-! Tests, which import the library but not the executable. -/"])],
+      expected := [] },
+    { name := "hypothesis in a contract theorem", spec := tripleSpec,
       source := withDecl (lines
         ["/-- Triples. -/",
          "def triple (count : Nat) : Nat :=",
@@ -485,6 +1318,8 @@ def specCases : List SelfTestCase :=
     { name := "module resolved from a dependency", spec := cleanSpec, source := cleanSource,
       expected := ["outside this project"],
       buildDir := ".lake/packages/shadow/.lake/build/lib/lean" },
+    { name := "module built beside the build directory", spec := cleanSpec, source := cleanSource,
+      expected := ["outside this project"], buildDir := ".lake/build/lib/lean2" },
     { name := "well-founded recursion control",
       spec := withDecl (lines
         ["/-- `countdown` always reaches zero. -/",
@@ -559,7 +1394,32 @@ def exceptionCases : List SelfTestCase :=
           unsafeCalls := [((`ProjectName.SelfTest, `SelfTest.total), [`Array.ugetBorrowed])],
           contracts := [(`ProjectName.SelfTest, `SelfTest.triple)],
           uniqueness := [(`ProjectName.Spec.SelfTest, `SelfTest.DoubleSpec)] },
-      expected := [], reachesGenerated := true }]
+      expected := [], reachesGenerated := true },
+    { name := "exemptions for declarations their rules never apply to", spec := unusedSpec,
+      source := withDecl (lines
+        ["/-- Triples, for use inside this module only. -/",
+         "private def triple (count : Nat) : Nat :=",
+         "  count * 3"]),
+      exceptions :=
+        { contracts :=
+            [(`ProjectName.SelfTest, `SelfTest.double_spec),
+              (`ProjectName.SelfTest, `SelfTest.double.sum),
+              (`ProjectName.SelfTest, `SelfTest.triple),
+              (`ProjectName.Spec.SelfTest, `SelfTest.DoubleSpec)],
+          uniqueness :=
+            [(`ProjectName.Spec.SelfTest, `SelfTest.UnusedSpec),
+              (`ProjectName.SelfTest, `SelfTest.double)] },
+      expected :=
+        ["ProjectName.SelfTest:SelfTest.double_spec: contract exemption covers a declaration",
+          "ProjectName.SelfTest:SelfTest.double.sum: contract exemption covers a declaration",
+          "ProjectName.SelfTest:SelfTest.triple: contract exemption covers a declaration",
+          "ProjectName.Spec.SelfTest:SelfTest.DoubleSpec: contract exemption covers a declaration",
+          "ProjectName.Spec.SelfTest:SelfTest.UnusedSpec: uniqueness exemption covers no contract",
+          "ProjectName.SelfTest:SelfTest.double: uniqueness exemption covers no contract"] },
+    { name := "uniqueness exemption outside the covered modules control", spec := unusedSpec,
+      source := cleanSource,
+      exceptions := { uniqueness := [(`ProjectName.Spec.SelfTest, `SelfTest.UnusedSpec)] },
+      roles := [.library], expected := [] }]
 
 /-- Every self-test case. -/
 def selfTestCases : List SelfTestCase :=
@@ -590,7 +1450,7 @@ def elaborateFile (allowInitializers : BaseIO Unit) (path : FilePath) (text : St
 /-- Findings for the errors elaboration logged, so a control that fails to elaborate fails. -/
 def elaborationFindings (path : FilePath) (elaborated : Elaborated) : IO (Array Finding) := do
   let mut findings : Array Finding := #[]
-  for message in elaborated.messages.toList do
+  for (message : Message) in elaborated.messages.toList do
     if message.severity == .error then
       findings := findings.push
         ⟨s!"{path}:{message.pos.line}", s!"does not elaborate: {← message.data.toString}"⟩
@@ -604,7 +1464,7 @@ def walkFindings (required : Bool) (env : Environment) (owned : Array OwnedDecl)
     Array Finding := Id.run do
   let mut findings : Array Finding := #[]
   let mut exercised : Bool := false
-  for decl in owned do
+  for (decl : OwnedDecl) in owned do
     if (generatedClosure env [decl.name] {} 100000).any
         (fun (reached : NameSet) => reached.toArray.size > 1) then
       exercised := true
@@ -630,6 +1490,10 @@ def caseFindings (allowInitializers : BaseIO Unit) (testCase : SelfTestCase) :
     IO.FS.createDirAll (directory / "ProjectName" / "Spec")
     IO.FS.writeFile specPath testCase.spec
     IO.FS.writeFile path testCase.source
+    for ((module, source) : Name × String) in testCase.modules do
+      let modulePath : FilePath := modToFilePath directory module "lean"
+      IO.FS.createDirAll (modulePath.parent.getD directory)
+      IO.FS.writeFile modulePath source
     let mut findings : Array Finding := (← formatAudit) ++ (← sourceAudit allowInitializers)
     let build : FilePath := (← IO.currentDir) / testCase.buildDir
     IO.FS.createDirAll (build / "ProjectName" / "Spec")
@@ -642,9 +1506,18 @@ def caseFindings (allowInitializers : BaseIO Unit) (testCase : SelfTestCase) :
       elaborateFile allowInitializers path testCase.source `ProjectName.SelfTest
     findings := findings ++ (← elaborationFindings path library)
     writeModule library.env (build / "ProjectName" / "SelfTest.olean")
+    let mut root : Name := `ProjectName.SelfTest
+    for ((module, source) : Name × String) in testCase.modules do
+      let modulePath : FilePath := modToFilePath directory module "lean"
+      let elaborated : Elaborated ← elaborateFile allowInitializers modulePath source module
+      findings := findings ++ (← elaborationFindings modulePath elaborated)
+      let olean : FilePath := modToFilePath build module "olean"
+      IO.FS.createDirAll (olean.parent.getD build)
+      writeModule elaborated.env olean
+      root := module
     allowInitializers
-    findings := findings ++ (← environmentAudit testCase.exceptions #[`ProjectName.SelfTest]
-      (← modulesFor [.spec, .library, .executable]))
+    findings := findings ++ (← environmentAudit testCase.exceptions #[root]
+      (← modulesFor testCase.roles))
     pure (findings ++
       walkFindings testCase.reachesGenerated library.env (ownedDecls library.env))
   finally
@@ -746,7 +1619,7 @@ def commitEmpty (directory : FilePath) : IO Unit := do
     [#["init", "--quiet", "--template=", directory.toString],
       #["-C", directory.toString, "-c", "user.name=self-test", "-c", "user.email=self-test@invalid",
         "commit", "--quiet", "--allow-empty", "--message", "self-test"]]
-  for args in commands do
+  for (args : Array String) in commands do
     let output : IO.Process.Output ← IO.Process.output { cmd := "git", args, env := isolatedGit }
     if output.exitCode != 0 then
       throw (IO.userError s!"git {args} failed: {output.stderr.trimAscii}")
@@ -772,7 +1645,7 @@ def probeFailures (probe : Probe) : IO (Array Finding) := do
       let path : FilePath := directory / name
       IO.FS.createDirAll (path.parent.getD directory)
       IO.FS.writeFile path content
-    for repository in probe.repositories do
+    for (repository : String) in probe.repositories do
       commitEmpty (directory / repository)
     let output : IO.Process.Output ← IO.Process.output
       { cmd := (← IO.appPath).toString, args := #[probe.check], cwd := some directory,
@@ -790,7 +1663,7 @@ def probeFailures (probe : Probe) : IO (Array Finding) := do
 one whose findings do not match its expectation. -/
 def selfTest : IO (Array Finding) := do
   let mut failures : Array Finding := #[]
-  for probe in probes do
+  for (probe : Probe) in probes do
     failures := failures ++ (← probeFailures probe)
   for (testCase, index) in selfTestCases.zipIdx do
     let output : IO.Process.Output ← IO.Process.output

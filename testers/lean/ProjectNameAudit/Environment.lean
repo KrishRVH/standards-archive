@@ -8,7 +8,8 @@ import ProjectNameAudit.Policy
 Checks the compiled declarations of the owned modules, as the kernel accepted
 them: the axioms each one depends on, escape hatches the source rules could miss,
 contracts, documentation, every Batteries environment linter, and the compiled
-IR. Policy exceptions must match a declaration and must still be needed.
+IR. Policy exceptions must match a declaration that their rule applies to, and
+must still be needed.
 
 A contract is a `Prop`-valued definition in a specification module whose explicit
 arguments are the implementations it constrains; its implicit and instance
@@ -140,17 +141,17 @@ def irFindings (exceptions : Exceptions) (env : Environment) (decl : OwnedDecl) 
         "reached every function; split the declaration into smaller ones"⟩]
   let mut findings : Array Finding := #[]
   let mut unsafeCalls : NameSet := {}
-  for function in reached.toArray do
+  for (function : Name) in reached.toArray do
     match IR.findEnvDecl env function with
     | none => pure ()
     | some compiled =>
       if compiled matches .extern .. then
         findings := findings.push
           ⟨decl.label, s!"compiles to external `{function}`; define it in Lean"⟩
-      for callee in IR.collectUsedDecls env [compiled] do
+      for (callee : Name) in IR.collectUsedDecls env [compiled] do
         if (env.find? callee).any (fun (info : ConstantInfo) => info.isUnsafe) then
           unsafeCalls := unsafeCalls.insert callee
-  for callee in unsafeCalls.toArray do
+  for (callee : Name) in unsafeCalls.toArray do
     if !excepted.contains callee then
       findings := findings.push ⟨decl.label, s!"compiled code calls unsafe `{callee}`; " ++
         "avoid the call, or add a Policy.lean exception if a dependency forces it"⟩
@@ -179,7 +180,7 @@ def specImportFindings (env : Environment) : Array Finding := Id.run do
   let mut findings : Array Finding := #[]
   for (module, data) in env.header.moduleNames.zip env.header.moduleData do
     if roleOf module == some .spec then
-      for imported in data.imports do
+      for (imported : Import) in data.imports do
         if (roleOf imported.module).any (fun (role : Role) => role != .spec) then
           findings := findings.push ⟨s!"{module}", s!"imports {imported.module}; a " ++
             "specification may not depend on the implementation, so move what the contract " ++
@@ -234,7 +235,7 @@ def uniquenessStatement (contract : ConstantInfo) : MetaM Expr := do
   let head : Expr := mkConst contract.name (contract.levelParams.map Level.param)
   forallTelescope contract.type (fun (args : Array Expr) (_ : Expr) => do
     let mut implementations : Array Expr := #[]
-    for arg in args do
+    for (arg : Expr) in args do
       if (← arg.fvarId!.getBinderInfo).isExplicit then
         implementations := implementations.push arg
     let others : Array (Name × (Array Expr → MetaM Expr)) ←
@@ -268,10 +269,13 @@ def hasUniqueness (owned : Array OwnedDecl) (contract : ConstantInfo) (expected 
 /-- Contract rules: every written public library or executable definition meets a contract, and
 every contract an implementation meets has a uniqueness theorem. Private definitions, and helpers
 nested under a definition's name as `where` and `let rec` declare them, are implementation
-details: the contracts of the definitions that use them cover them. Exemptions must still be
-needed. -/
-def contractFindings (exceptions : Exceptions) (env : Environment) (owned : Array OwnedDecl) :
-    MetaM (Array Finding) := do
+details: the contracts of the definitions that use them cover them. An exemption must cover a
+declaration its rule applies to, and must still be needed. `modules` lists the owned modules this
+environment covers, and the rules judge only their declarations: a theorem that meets the
+contract of a declaration outside them, or proves its uniqueness, may be in a module this
+environment does not import. -/
+def contractFindings (exceptions : Exceptions) (env : Environment) (owned : Array OwnedDecl)
+    (modules : Array Name) : MetaM (Array Finding) := do
   let contracts : NameMap (List Bool) := owned.foldl
     (fun (acc : NameMap (List Bool)) (decl : OwnedDecl) =>
       if decl.role == .spec && decl.info matches .defnInfo _ then
@@ -289,14 +293,16 @@ def contractFindings (exceptions : Exceptions) (env : Environment) (owned : Arra
       !implementations.contains decl.name.getPrefix
   let mut bound : NameSet := {}
   let mut used : NameSet := {}
-  for decl in owned do
-    if decl.info.isTheorem && decl.role != .spec then
+  for (decl : OwnedDecl) in owned do
+    if decl.info.isTheorem && (decl.role == .library || decl.role == .executable) then
       if let some (contract, names) := boundDefinitions contracts implementations decl.info.type
       then
         bound := names.foldl (fun (acc : NameSet) (name : Name) => acc.insert name) bound
         used := used.insert contract
   let mut findings : Array Finding := #[]
-  for decl in owned do
+  let covered : Array OwnedDecl :=
+    owned.filter (fun (candidate : OwnedDecl) => modules.contains candidate.module)
+  for (decl : OwnedDecl) in covered do
     let exempt : Bool := exceptions.contracts.contains (decl.module, decl.userName)
     if needsContract decl && !exempt && !bound.contains decl.name then
       let short : String := match decl.userName with
@@ -311,13 +317,16 @@ def contractFindings (exceptions : Exceptions) (env : Environment) (owned : Arra
             "most one function meets it, and prove " ++
             s!"`theorem {short}_spec : {contract} {short}` here"
       findings := findings.push ⟨decl.label, s!"meets no contract; {remedy}"⟩
+    else if exempt && !needsContract decl then
+      findings := findings.push ⟨decl.label, "contract exemption covers a declaration that " ++
+        "needs no contract; remove it from Policy.lean"⟩
     else if exempt && bound.contains decl.name then
       findings := findings.push
         ⟨decl.label, "contract exemption is no longer needed; remove it from Policy.lean"⟩
+    let exemptUnique : Bool := exceptions.uniqueness.contains (decl.module, decl.userName)
     if used.contains decl.name then
       let expected : Expr ← uniquenessStatement decl.info
       let unique : Bool ← hasUniqueness owned decl.info expected
-      let exemptUnique : Bool := exceptions.uniqueness.contains (decl.module, decl.userName)
       if !unique && !exemptUnique then
         let statement : String := (← ppExpr expected).pretty 1000
         findings := findings.push ⟨decl.label, "contract has no uniqueness theorem; prove " ++
@@ -326,12 +335,15 @@ def contractFindings (exceptions : Exceptions) (env : Environment) (owned : Arra
       else if unique && exemptUnique then
         findings := findings.push
           ⟨decl.label, "uniqueness exemption is no longer needed; remove it from Policy.lean"⟩
+    else if exemptUnique then
+      findings := findings.push ⟨decl.label, "uniqueness exemption covers no contract that a " ++
+        "definition meets; remove it from Policy.lean"⟩
   pure findings
 
 /-- Documentation: every written owned declaration, theorems included, has a docstring. -/
 def docFindings (env : Environment) (owned : Array OwnedDecl) : IO (Array Finding) := do
   let mut findings : Array Finding := #[]
-  for decl in owned do
+  for (decl : OwnedDecl) in owned do
     if !isGenerated env decl then
       if (← findDocString? env decl.name).isNone then
         findings := findings.push
@@ -354,16 +366,17 @@ def lintFindings (declarations : Array Name) : CoreM (Array Finding) := do
 
 /-- Every owned module must be imported by the audited roots, so none escapes the
 environment rules, and must resolve to this project's build output, so a dependency module
-of the same name cannot stand in for it. -/
+of the same name cannot stand in for it. Paths are compared by component, so a directory whose
+name only begins with the build directory's, such as `lean2` beside `lean`, is outside it. -/
 def coverageFindings (env : Environment) (modules : Array Name) : IO (Array Finding) := do
   let buildDir : System.FilePath := (← IO.currentDir) / ".lake" / "build" / "lib" / "lean"
   let mut findings : Array Finding := #[]
-  for module in modules do
+  for (module : Name) in modules do
     if !env.header.moduleNames.contains module then
       findings := findings.push ⟨s!"{module}",
         "owned module is not imported by the audited roots; import it from its root module"⟩
     let olean : System.FilePath ← findOLean module
-    if !olean.toString.startsWith buildDir.toString then
+    if !buildDir.components.isPrefixOf olean.components then
       findings := findings.push ⟨s!"{module}",
         s!"resolves to {olean}, outside this project; rename the module"⟩
   pure findings
@@ -382,10 +395,10 @@ def environmentAudit (exceptions : Exceptions) (roots : Array Name) (modules : A
   let (declarationRules, _) ← (do
     let mut findings : Array Finding :=
       staleExceptionFindings exceptions env owned ++ specImportFindings env
-    for decl in owned do
+    for (decl : OwnedDecl) in owned do
       findings := findings ++ kernelFindings env decl ++ irFindings exceptions env decl
       findings := findings ++ (← axiomFindings exceptions decl)
-    let contracts : Array Finding ← (contractFindings exceptions env owned).run'
+    let contracts : Array Finding ← (contractFindings exceptions env owned modules).run'
     pure (findings ++ contracts) : CoreM (Array Finding)).toIO context { env }
   let declarations : Array Name := (owned.filter (fun (decl : OwnedDecl) =>
     !isGenerated env decl)).map (fun (decl : OwnedDecl) => decl.name)

@@ -1,5 +1,8 @@
+import Batteries.Tactic.Congr
+import Batteries.Tactic.Init
 import ProjectNameAudit.Finding
 import ProjectNameAudit.Policy
+import Std.Tactic.Do.Syntax
 
 /-!
 # Source audit
@@ -164,7 +167,7 @@ def textFindings (path : FilePath) (text : String) : Array Finding := Id.run do
   let mut findings : Array Finding := #[]
   let lines : List String := text.splitOn "\n"
   let mut number : Nat := 0
-  for line in lines do
+  for (line : String) in lines do
     number := number + 1
     let at_ : String := s!"{path}:{number}"
     if line.contains '\r' then
@@ -190,55 +193,435 @@ def hasOnly (stx : Syntax) : Bool :=
   let level3 : Array Syntax := level2.flatMap (fun (child : Syntax) => child.getArgs)
   (level1 ++ level2 ++ level3).any (fun (child : Syntax) => child.isToken "only")
 
-/-- Whether a binder syntax carries its type. Bare names, holes, and anonymous constructor
-patterns do not. -/
+/-- The number of nodes and tokens in a syntax tree, which bounds how deeply its nodes nest. -/
+def syntaxSize (stx : Syntax) : Nat := Id.run do
+  let mut size : Nat := 0
+  for (_ : Syntax) in stx.topDown do
+    size := size + 1
+  return size
+
+/-- Whether a binder syntax carries its type. Bare names, holes, anonymous constructor patterns,
+and `(name :)`, which writes no type, do not. -/
 def isTypedBinder (binder : Syntax) : Bool :=
-  binder.isOfKind ``Lean.Parser.Term.typeAscription ||
+  (binder.isOfKind ``Lean.Parser.Term.typeAscription && binder[3].getNumArgs > 0) ||
     binder.isOfKind ``Lean.Parser.Term.instBinder ||
     (binder.isOfKind ``Lean.Parser.Term.explicitBinder && binder[2].getNumArgs > 0) ||
     (binder.isOfKind ``Lean.Parser.Term.implicitBinder && binder[2].getNumArgs > 0) ||
     (binder.isOfKind ``Lean.Parser.Term.strictImplicitBinder && binder[2].getNumArgs > 0)
 
-/-- The binder rule for one syntax node: every binder that can carry a type does. -/
-def binderMessage (stx : Syntax) : Option String :=
+/-- Whether any binder in a group of binders lacks a type. -/
+def hasUntypedBinder (binders : Syntax) : Bool :=
+  binders.getArgs.any (fun (binder : Syntax) => !isTypedBinder binder)
+
+/-- The parts of a node: its children, with the children of each `null` node among them spliced
+in, two levels deep, as the parser groups optional and repeated parts. -/
+def nodeParts (stx : Syntax) : Array Syntax :=
+  let splice (nodes : Array Syntax) : Array Syntax := nodes.flatMap (fun (child : Syntax) =>
+    if child.isOfKind nullKind then child.getArgs else #[child])
+  splice (splice stx.getArgs)
+
+/-- The rule for binders that can state their type: each one does, and every definition, local
+definition, and structure field states its type. A `do` binding with `←` is checked where it
+binds a name, not where `name ← ...` reassigns a `let mut` variable. -/
+def untypedBinderMessage (stx : Syntax) : Option String :=
   let kind : SyntaxNodeKind := stx.getKind
   if kind == ``Lean.Parser.Term.explicitBinder || kind == ``Lean.Parser.Term.implicitBinder ||
       kind == ``Lean.Parser.Term.strictImplicitBinder then
     if stx[2].getNumArgs == 0 then some "binder without a type; write `(name : Type)`" else none
   else if kind == ``Lean.Parser.Command.optDeclSig || kind == ``Lean.Parser.Command.declSig then
-    if stx[0].getArgs.any (fun (binder : Syntax) => !isTypedBinder binder) then
+    if hasUntypedBinder stx[0] then
       some "declaration binder without a type; write `(name : Type)`"
     else none
-  else if kind == ``Lean.Parser.Command.definition || kind == ``Lean.Parser.Command.abbrev then
-    if stx[2][1].getNumArgs == 0 then
+  else if kind == ``Lean.Parser.Command.givenClause then
+    if hasUntypedBinder stx[1] then
+      some "declaration binder without a type; write `(name : Type)`"
+    else none
+  else if kind == ``Lean.Parser.Command.definition || kind == ``Lean.Parser.Command.abbrev ||
+      kind == ``Lean.Parser.Command.example then
+    let signature : Syntax :=
+      if kind == ``Lean.Parser.Command.example then stx[1] else stx[2]
+    if signature[1].getNumArgs == 0 then
       some "definition without a result type; write `: Type` after its binders"
     else none
+  else if kind == ``Lean.Parser.Command.structSimpleBinder ||
+      kind == ``Lean.Parser.Command.structExplicitBinder then
+    let signature : Syntax :=
+      if kind == ``Lean.Parser.Command.structSimpleBinder then stx[2] else stx[3]
+    if signature[1].getNumArgs == 0 then
+      some "structure field without a type; write `name : Type`"
+    else none
   else if kind == ``Lean.Parser.Term.basicFun then
-    let untyped : Bool := stx[0].getArgs.any (fun (binder : Syntax) => !isTypedBinder binder)
-    if stx[1].getNumArgs == 0 && untyped then
+    if stx[1].getNumArgs == 0 && hasUntypedBinder stx[0] then
       some "fun binder without a type; write `fun (name : Type) => ...`"
     else none
   else if kind == ``Lean.Parser.Term.forall then
-    let untyped : Bool := stx[1].getArgs.any (fun (binder : Syntax) => !isTypedBinder binder)
-    if stx[2].getNumArgs == 0 && untyped then
+    if stx[2].getNumArgs == 0 && hasUntypedBinder stx[1] then
       some "∀ binder without a type; write `∀ (name : Type), ...`"
     else none
-  else if kind == `Lean.unbracketedExplicitBinders then
+  else if kind == ``Lean.unbracketedExplicitBinders then
     if stx[1].getNumArgs == 0 then some "∃ binder without a type; write `∃ (name : Type), ...`"
     else none
-  else if kind == ``Lean.Parser.Term.letIdDecl then
+  else if kind == ``«term{_:_//_}» then
     if stx[2].getNumArgs == 0 then
-      some "let or have without a type; write `let name : Type := ...`"
+      some "subtype binder without a type; write `{ name : Type // ... }`"
     else none
-  else if kind == ``Lean.Parser.Term.doIdDecl then
-    if stx[1].getNumArgs == 0 then
+  else if kind == ``Lean.Parser.Term.letIdDecl || kind == ``Lean.Parser.Term.letEqnsDecl then
+    if hasUntypedBinder stx[1] then
+      some "let, have, where, or let rec binder without a type; write `(name : Type)`"
+    else if stx[2].getNumArgs == 0 then
+      some ("let, have, where, or let rec definition without a type; write `name : Type` " ++
+        "before its `:=` or alternatives")
+    else none
+  else if kind == ``Lean.Parser.Term.structInstField then
+    if hasUntypedBinder stx[1][0] then
+      some "structure instance field binder without a type; write `field (name : Type) := ...`"
+    else none
+  else if kind == ``Lean.Parser.Term.doLetArrow then
+    if stx[3].isOfKind ``Lean.Parser.Term.doIdDecl && stx[3][1].getNumArgs == 0 then
       some "do binding without a type; write `let name : Type ← ...`"
     else none
+  else if kind == ``Lean.Parser.Term.doCatch then
+    if stx[2].getNumArgs == 0 then some "catch without a type; write `catch name : Type => ...`"
+    else none
+  else if kind == ``Lean.Parser.Term.doErased then
+    if stx[2][2].getNumArgs == 0 then
+      some "erased binding without a type; write `erased name : Type := ...`"
+    else none
+  else if kind == ``Lean.Parser.Term.doErasedArrow then
+    if stx[2][1].getNumArgs == 0 then
+      some "erased binding without a type; write `erased name : Type ← ...`"
+    else none
+  else if kind == ``Std.Do.«term_⇓_=>_» || kind == ``Std.Do.«term_⇓?_=>_» then
+    if hasUntypedBinder stx[2] then some "⇓ binder without a type; write `⇓ (name : Type) => ...`"
+    else none
   else if kind == ``Lean.Parser.Tactic.intro then
-    if stx[1].getArgs.any (fun (binder : Syntax) => !isTypedBinder binder) then
+    if stx[1].getNumArgs == 0 || hasUntypedBinder stx[1] then
       some "intro without a type; write `intro (name : Type)`"
     else none
+  else if kind == ``tacticFunext___ then
+    if stx[1].getNumArgs == 0 || hasUntypedBinder stx[1] then
+      some "funext without a type; write `funext (name : Type)`"
+    else none
+  else if kind == ``Lean.Parser.Tactic.mhave || kind == ``Lean.Parser.Tactic.mreplace then
+    if stx[2].getNumArgs == 0 then
+      some s!"{stx[0].getAtomVal} without a type; write `{stx[0].getAtomVal} name : Type := ...`"
+    else none
   else none
+
+/-- Tactics whose `rintro` patterns introduce variables from the goal: `ext`, `ext1`, and
+Batteries' `rcongr` and `congr ... with`, which runs `ext` with its patterns. Without a pattern,
+each introduces its variables without names or types. -/
+def patternIntroducers : List SyntaxNodeKind :=
+  [``Lean.Elab.Tactic.Ext.ext, ``Lean.Elab.Tactic.Ext.tacticExt1___, ``Batteries.Tactic.rcongr,
+    ``Batteries.Tactic.congrConfigWith]
+
+/-- Whether syntax is an `rintro` pattern. -/
+def isIntroPattern (stx : Syntax) : Bool :=
+  stx.isOfKind ``Lean.Parser.Tactic.rintroPat.one ||
+    stx.isOfKind ``Lean.Parser.Tactic.rintroPat.binder
+
+/-- The rule for syntax that binds names it cannot state the type of: it is banned, and each
+finding names the form to write instead. -/
+def bannedBinderMessage (stx : Syntax) : Option String :=
+  let kind : SyntaxNodeKind := stx.getKind
+  if kind == ``Lean.Parser.Term.fun && stx[1].isOfKind ``Lean.Parser.Term.matchAlts then
+    some ("fun with match alternatives cannot state its argument's type; write " ++
+      "`fun (name : Type) => match name with ...`")
+  else if kind == ``Lean.Parser.Tactic.introMatch then
+    some ("intro with match alternatives cannot state its variable's type; write " ++
+      "`intro (name : Type)`, then `match name with ...`")
+  else if kind == ``Lean.Parser.Term.doCatchMatch then
+    some ("catch with match alternatives cannot state the exception's type; write " ++
+      "`catch name : Type => match name with ...`")
+  else if kind == ``Lean.Parser.Term.structInstField &&
+      stx[1][2].isOfKind ``Lean.Parser.Term.structInstFieldEqns then
+    some ("structure instance field with match alternatives cannot state its arguments' types; " ++
+      "write `field (name : Type) := match name with ...`")
+  else if kind == ``Lean.Parser.Tactic.intros then
+    some "intros cannot state types; write `intro (name : Type)`"
+  else if kind == ``Lean.«term∀__,_» || kind == ``Lean.«term∃__,_» then
+    some ("binder predicate cannot state its variable's type; write " ++
+      "`∀ (name : Type), name ∈ s → ...` or `∃ (name : Type), name ∈ s ∧ ...`")
+  else if kind == ``Lean.Parser.Term.cdot then
+    some "`·` stands for an argument without a type; write `fun (name : Type) => ...`"
+  else if kind == ``Lean.Parser.Termination.terminationBy && stx[2].getNumArgs > 0 then
+    some ("termination_by binders cannot state types; name the parameters with types before " ++
+      "the colon and write `termination_by measure`")
+  else if kind == ``Lean.Parser.Tactic.generalize then
+    some ("generalize cannot state its variable's type; write " ++
+      "`obtain ⟨name, h⟩ : ∃ (name : Type), value = name := ⟨value, rfl⟩` and rewrite with `h`")
+  else if kind == ``Lean.Parser.Tactic.extractLets ||
+      kind == ``Lean.Parser.Tactic.Conv.extractLets then
+    some "extract_lets cannot state its variables' types; write `intro (name : Type)`"
+  else if patternIntroducers.contains kind && !(nodeParts stx).any isIntroPattern then
+    some (s!"{stx[0].getAtomVal} without patterns introduces variables without types; write " ++
+      "a `(name : Type)` pattern for each")
+  else if kind == ``Batteries.Tactic.byContra && stx[1].getNumArgs == 0 &&
+      stx[2].getNumArgs == 0 then
+    some "by_contra without a type; write `by_contra name : ¬Type`"
+  else if kind == ``Lean.Parser.Term.letMVar then
+    some ("let_mvar% binds a metavariable without a type; it is elaborator syntax, so write " ++
+      "`let name : Type := ...`")
+  else if kind == ``Lean.Parser.Tactic.mspecializePure then
+    some ("mspecialize_pure cannot state its result's type; write " ++
+      "`mhave name : Type := ...`")
+  else if kind == ``Lean.Parser.Tactic.mdup then
+    some "mdup cannot state its copy's type; write `mhave name : Type := ...`"
+  else if kind == ``Lean.Parser.Term.matchExprPat &&
+      (stx[0].getNumArgs > 0 || stx[2].getArgs.any Syntax.isIdent) then
+    some ("match_expr and let_expr patterns cannot state the types of the names they bind; " ++
+      "take the expression apart with typed bindings, such as `let name : Expr := ...`")
+  else none
+
+/-- Whether a term pattern binds a name, or nothing, without destructuring: a name, `_`, or such
+a pattern in parentheses, as `name@pattern`, or as `(pattern :)`, which writes no type. A
+pattern that states a type, as `(pattern : Type)`, does not count, and neither does a name of
+several components, such as `Option.none`, which names a constant the pattern matches. `fuel`
+bounds the layers it looks through; past it, the pattern counts as binding a name. -/
+def bindsWithoutDestructuring : Nat → Syntax → Bool
+  | 0, _ => true
+  | fuel + 1, pattern =>
+    if pattern.isIdent then pattern.getId.isAtomic
+    else if pattern.isOfKind ``Lean.Parser.Term.hole then true
+    else if pattern.isOfKind ``Lean.Parser.Term.paren then
+      bindsWithoutDestructuring fuel pattern[1]
+    else if pattern.isOfKind ``Lean.Parser.Term.namedPattern then
+      bindsWithoutDestructuring fuel pattern[3]
+    else if pattern.isOfKind ``Lean.Parser.Term.typeAscription then
+      pattern[3].getNumArgs == 0 && bindsWithoutDestructuring fuel pattern[1]
+    else false
+
+/-- Whether a term pattern destructures nothing, as `bindsWithoutDestructuring` describes. -/
+def isBarePattern (pattern : Syntax) : Bool :=
+  bindsWithoutDestructuring (syntaxSize pattern) pattern
+
+/-- Whether an `rcases` pattern binds a name, or nothing, without destructuring: a name other
+than `rfl`, `_`, or such a pattern after `@` or in parentheses, with no type. `-` binds nothing
+and `rfl` substitutes the equation it matches, so neither counts. `fuel` bounds the layers it
+looks through; past it, the pattern counts as binding a name. -/
+def bindsCaseWithoutDestructuring : Nat → Syntax → Bool
+  | 0, _ => true
+  | fuel + 1, pattern =>
+    if pattern.isOfKind ``Lean.Parser.Tactic.rcasesPat.one then pattern[0].getId != `rfl
+    else if pattern.isOfKind ``Lean.Parser.Tactic.rcasesPat.ignore then true
+    else if pattern.isOfKind ``Lean.Parser.Tactic.rcasesPat.explicit ||
+        pattern.isOfKind ``Lean.Parser.Tactic.rcasesPat.paren then
+      bindsCaseWithoutDestructuring fuel pattern[1]
+    else if pattern.isOfKind ``Lean.Parser.Tactic.rcasesPatLo then
+      pattern[1].getNumArgs == 0 && bindsCaseWithoutDestructuring fuel pattern[0]
+    else if pattern.isOfKind ``Lean.Parser.Tactic.rcasesPatMed then
+      pattern[0].getNumArgs == 1 && bindsCaseWithoutDestructuring fuel pattern[0][0]
+    else false
+
+/-- Whether an `rcases` pattern destructures nothing, as `bindsCaseWithoutDestructuring`
+describes. -/
+def isBareCasesPattern (pattern : Syntax) : Bool :=
+  bindsCaseWithoutDestructuring (syntaxSize pattern) pattern
+
+/-- The top-level components of an `rcases` pattern, as `rcases` and `obtain` split a pattern
+across several targets: the components of a tuple, looking through parentheses, `@`, and a
+single alternative, or else the pattern itself. A pattern with a type is one component. `fuel`
+bounds the layers it looks through. -/
+def casesComponents : Nat → Syntax → Array Syntax
+  | 0, pattern => #[pattern]
+  | fuel + 1, pattern =>
+    if pattern.isOfKind ``Lean.Parser.Tactic.rcasesPatMed && pattern[0].getNumArgs == 1 then
+      casesComponents fuel pattern[0][0]
+    else if pattern.isOfKind ``Lean.Parser.Tactic.rcasesPatLo && pattern[1].getNumArgs == 0 then
+      casesComponents fuel pattern[0]
+    else if pattern.isOfKind ``Lean.Parser.Tactic.rcasesPat.paren ||
+        pattern.isOfKind ``Lean.Parser.Tactic.rcasesPat.explicit then
+      casesComponents fuel pattern[1]
+    else if pattern.isOfKind ``Lean.Parser.Tactic.rcasesPat.tuple then pattern[1].getSepArgs
+    else #[pattern]
+
+/-- Whether matching a pattern, given by its top-level `components`, against `targets` targets,
+two or more, binds a target without destructuring it: `rcases` and `obtain` give each target but
+the last one component, the last target the remaining components as a tuple, and a target left
+without a component the pattern `_`. -/
+def leavesTargetBare (targets : Nat) (components : Array Syntax) : Bool :=
+  components.size < targets || (components.extract 0 (targets - 1)).any isBareCasesPattern ||
+    (components.size == targets && components.back?.any isBareCasesPattern)
+
+/-- The finding for `rcases` or `obtain` with several targets, one of which its pattern binds
+without destructuring it. -/
+def severalTargetsMessage (tactic : String) : String :=
+  s!"{tactic} with several targets binds one without destructuring it or stating its type; " ++
+    "give each target its own component of a tuple pattern, written `(name : Type)` where it " ++
+    "only names the target"
+
+/-- Whether a top-level `rintro` or `rcases` pattern states its type, as `(pattern : Type)`
+or `(pattern pattern : Type)`. -/
+def isTypedPattern (pattern : Syntax) : Bool :=
+  (pattern.isOfKind ``Lean.Parser.Tactic.rintroPat.binder && pattern[2].getNumArgs > 0) ||
+    (pattern.isOfKind ``Lean.Parser.Tactic.rintroPat.one &&
+      pattern[0].isOfKind ``Lean.Parser.Tactic.rcasesPat.paren &&
+      pattern[0][1][1].getNumArgs > 0) ||
+    (pattern.isOfKind ``Lean.Parser.Tactic.rcasesPatMed && pattern[0].getNumArgs == 1 &&
+      pattern[0][0].isOfKind ``Lean.Parser.Tactic.rcasesPat.paren &&
+      pattern[0][0][1][1].getNumArgs > 0)
+
+/-- The rule for patterns that introduce variables from the goal, as in `rintro`, `ext`, and
+Batteries' `by_contra`: each top-level pattern states its type, or `rintro`, `obtain`, or
+`by_contra` gives one type after the patterns. Patterns nested in a pattern destructure the
+value of the pattern around them. An `obtain` with a value destructures that value, so it needs
+a type only when its pattern destructures nothing; with several values, each value's component of
+the pattern is judged on its own, as `leavesTargetBare` describes. The rule applies to the node
+that holds the patterns, not to the `null` node that groups them. -/
+def patternMessage (stx : Syntax) : Option String :=
+  let kind : SyntaxNodeKind := stx.getKind
+  let patterns : Array Syntax := (nodeParts stx).filter (fun (part : Syntax) =>
+    isIntroPattern part || part.isOfKind ``Lean.Parser.Tactic.rcasesPatMed)
+  let nested : Bool := kind == nullKind || kind == ``Lean.Parser.Tactic.rintroPat.binder ||
+    kind == ``Lean.Parser.Tactic.rcasesPatLo
+  let typedAfter : Bool := (kind == ``Lean.Parser.Tactic.rintro ||
+    kind == ``Lean.Parser.Tactic.obtain || kind == ``Batteries.Tactic.byContra) &&
+    stx[2].getNumArgs > 0
+  if kind == ``Lean.Parser.Tactic.obtain && stx[3].getNumArgs > 0 then
+    let targets : Nat := stx[3][1].getSepArgs.size
+    if targets > 1 then
+      if typedAfter ||
+          leavesTargetBare targets (casesComponents (syntaxSize stx[1][0]) stx[1][0]) then
+        some (severalTargetsMessage "obtain")
+      else none
+    else if !typedAfter && (stx[1].getNumArgs == 0 || isBareCasesPattern stx[1][0]) then
+      some ("obtain pattern that destructures nothing, without a type; write " ++
+        "`obtain name : Type := ...`")
+    else none
+  else if nested || typedAfter || patterns.all isTypedPattern then none
+  else some "pattern introduced without a type; write `(pattern : Type)`"
+
+/-- The rule for term and `rcases` patterns that bind a name without destructuring anything: such
+a pattern takes no type from what it matches, so it states one like any other binder, and a
+refutable form whose pattern always matches has an alternative that never runs. Patterns that
+destructure, such as `(a, b)`, `⟨a, b⟩`, or `some a`, give their names the types of the parts
+they match, and `match` alternatives are not checked. Reassigning a `let mut` variable, as
+`(a, b) := ...` or `name ← ...`, binds no name. `rcases` with several targets judges each
+target's component of the pattern on its own, as `leavesTargetBare` describes. -/
+def barePatternMessage (stx : Syntax) : Option String :=
+  let kind : SyntaxNodeKind := stx.getKind
+  if kind == ``Lean.Parser.Term.letDecl && stx[0].isOfKind ``Lean.Parser.Term.letPatDecl &&
+      stx[0][2].getNumArgs == 0 && isBarePattern stx[0][0] then
+    some ("let or have pattern that destructures nothing, without a type; write " ++
+      "`let name : Type := ...` or `have name : Type := ...`")
+  else if kind == ``Lean.Parser.Term.doLetArrow &&
+      stx[3].isOfKind ``Lean.Parser.Term.doPatDecl && stx[3][1].getNumArgs == 0 &&
+      isBarePattern stx[3][0] then
+    some "do pattern that destructures nothing, without a type; write `let name : Type ← ...`"
+  else if kind == ``Lean.Parser.Term.doLetElse && isBarePattern stx[3] then
+    some ("let pattern that destructures nothing, without a type, whose `|` alternative never " ++
+      "runs; write `let name : Type := ...`")
+  else if (kind == ``Lean.Parser.Term.doIfLet && isBarePattern stx[1]) ||
+      (kind == ``termIfLet && isBarePattern stx[2]) then
+    some ("if let pattern that destructures nothing, without a type, whose `else` branch never " ++
+      "runs; write `let name : Type := ...`")
+  else if kind == ``Lean.Parser.Term.doForDecl && isBarePattern stx[1] then
+    some "for loop variable without a type; write `for (name : Type) in ...`"
+  else if kind == ``Lean.Parser.Tactic.rcases then
+    let targets : Nat := stx[1].getSepArgs.size
+    if targets > 1 &&
+        leavesTargetBare targets (casesComponents (syntaxSize stx[2][1]) stx[2][1]) then
+      some (severalTargetsMessage "rcases")
+    else if stx[2].getNumArgs > 0 && isBareCasesPattern stx[2][1] then
+      some ("rcases pattern that destructures nothing, without a type; write " ++
+        "`rcases value with name : Type`")
+    else none
+  else none
+
+/-- The child of a node that holds the type it writes for its binders, definitions, or patterns:
+the type itself, or the `null` node that holds it, with or without its colon. -/
+def typeIndex (stx : Syntax) : Option Nat :=
+  let kind : SyntaxNodeKind := stx.getKind
+  if kind == ``Lean.Parser.Term.typeSpec || kind == ``Lean.Parser.Term.sufficesDecl ||
+      kind == ``Lean.unbracketedExplicitBinders || kind == ``Lean.Parser.Tactic.rcasesPatLo then
+    some 1
+  else if kind == ``Lean.Parser.Term.explicitBinder || kind == ``Lean.Parser.Term.implicitBinder ||
+      kind == ``Lean.Parser.Term.strictImplicitBinder || kind == ``Lean.Parser.Term.instBinder ||
+      kind == ``«term{_:_//_}» || kind == ``Lean.Parser.Term.doCatch ||
+      kind == ``Lean.Parser.Tactic.rintroPat.binder || kind == ``Lean.Parser.Tactic.rintro ||
+      kind == ``Lean.Parser.Tactic.obtain || kind == ``Batteries.Tactic.byContra ||
+      kind == ``Lean.Parser.Tactic.mhave || kind == ``Lean.Parser.Tactic.mreplace then
+    some 2
+  else if kind == ``Lean.Parser.Term.typeAscription || kind == ``Lean.bracketedExplicitBinders ||
+      kind == ``Lean.Parser.Tactic.Grind.haveSilent then
+    some 3
+  else none
+
+/-- The children of a node that name binders or match patterns, so a `_` there binds or matches
+anything instead of standing for part of a type: the names of `fun`, `∀`, `∃`, and bracketed
+binders, Std.Do `⇓` binders, and `let` definitions, and the patterns of `match` alternatives,
+`let`, `if let`, and `do` bindings, and `for` loops. -/
+def bindingParts (stx : Syntax) : List Nat :=
+  let kind : SyntaxNodeKind := stx.getKind
+  if kind == ``Lean.binderIdent || kind == ``Lean.Parser.Term.basicFun ||
+      kind == ``Lean.Parser.Term.letIdDecl || kind == ``Lean.Parser.Term.letPatDecl ||
+      kind == ``Lean.Parser.Term.doPatDecl then
+    [0]
+  else if kind == ``Lean.Parser.Term.forall || kind == ``Lean.Parser.Term.matchAlt ||
+      kind == ``Lean.Parser.Term.explicitBinder || kind == ``Lean.Parser.Term.implicitBinder ||
+      kind == ``Lean.Parser.Term.strictImplicitBinder || kind == ``Lean.Parser.Term.doIfLet ||
+      kind == ``Lean.Parser.Term.doForDecl then
+    [1]
+  else if kind == ``termIfLet || kind == ``Std.Do.«term_⇓_=>_» ||
+      kind == ``Std.Do.«term_⇓?_=>_» then
+    [2]
+  else if kind == ``Lean.Parser.Term.doLetElse then [3]
+  else []
+
+/-- Whether syntax in a written type has a hole, as `_`, `?_`, or `?x`, where a term goes, which
+leaves the type, or part of it, to be inferred: as the whole type, in parentheses, under a type
+ascription such as `(_ : Type)`, or inside a larger type, such as `List _` or `id _`. The
+children `bindingParts` lists are skipped, and so is the type a nested binder or ascription
+writes, which the rule checks where it is written. `fuel` bounds the depth it looks; past it,
+the syntax counts as having a hole. -/
+def hasTypeHole : Nat → Syntax → Bool
+  | 0, _ => true
+  | fuel + 1, stx =>
+    if stx.isOfKind ``Lean.Parser.Term.hole || stx.isOfKind ``Lean.Parser.Term.syntheticHole then
+      true
+    else
+      let skipped : List Nat := (typeIndex stx).toList ++ bindingParts stx
+      (List.range stx.getNumArgs).any (fun (index : Nat) =>
+        !skipped.contains index && hasTypeHole fuel stx[index])
+
+/-- The rule for written types: none has a hole where a term goes, since a hole leaves the type,
+or part of it, to be inferred. -/
+def holeTypeMessage (stx : Syntax) : Option String :=
+  if let some (index : Nat) := typeIndex stx then
+    if hasTypeHole (syntaxSize stx[index]) stx[index] then
+      some "a hole is not a type; write the type it stands for"
+    else none
+  else none
+
+/-- Syntax whose `binderIdent`s take their types from elsewhere: names for hypotheses that
+already have types (`case`, `next`, and `rename_i`, and their `conv` and `grind` forms), the
+typed hypotheses of `if h : c`, `rcases h : e`, and `clear_value`, Std.WP frame patterns that
+match a program's arguments, and the binders of `∃`, which `untypedBinderMessage` checks. -/
+def namingKinds : List SyntaxNodeKind :=
+  [``Lean.Parser.Tactic.caseArg, ``Lean.Parser.Tactic.«tacticNext_=>_»,
+    ``Lean.Parser.Tactic.Conv.«convNext__=>_», ``Lean.Parser.Tactic.Grind.next,
+    ``Lean.Parser.Tactic.renameI, ``Lean.Parser.Tactic.Grind.renameI, ``termDepIfThenElse,
+    ``Lean.Parser.Tactic.tacDepIfThenElse, ``Lean.Parser.Tactic.elimTarget,
+    ``Lean.Parser.Tactic.clearValueHyp, ``Lean.Parser.Tactic.frameAlt,
+    ``Lean.unbracketedExplicitBinders, ``Lean.bracketedExplicitBinders]
+
+/-- The rule for any other syntax that binds a `binderIdent`, such as `conv`'s `ext` or Batteries'
+`∀ᵉ`: the binder rule does not accept it. The rule applies to the node that holds the name, not
+to the `null` node that groups it. Syntax that binds a plain identifier is listed in the rules
+above, since an identifier that binds a name parses like one that refers to a name. -/
+def boundNameMessage (stx : Syntax) : Option String :=
+  if !stx.isOfKind nullKind && !namingKinds.contains stx.getKind &&
+      (nodeParts stx).any (fun (part : Syntax) => part.isOfKind ``Lean.binderIdent) then
+    some ("name bound by syntax that the binder rule does not accept; bind it with a form that " ++
+      "states its type, such as `intro (name : Type)`")
+  else none
+
+/-- The binder rule for one syntax node: every binder states its type, which is not a hole,
+syntax that cannot state one is banned, and only patterns that destructure take their names'
+types from the value they match. -/
+def binderMessage (stx : Syntax) : Option String :=
+  untypedBinderMessage stx <|> bannedBinderMessage stx <|> patternMessage stx <|>
+    barePatternMessage stx <|> holeTypeMessage stx <|> boundNameMessage stx
 
 /-- Syntax rules for one node, given the role of the file it is in. -/
 def nodeMessages (role : Role) (stx : Syntax) : List String :=
@@ -271,8 +654,8 @@ def nodeMessages (role : Role) (stx : Syntax) : List String :=
 def commandFindings (path : FilePath) (fileMap : FileMap) (role : Role) (command : Syntax) :
     Array Finding := Id.run do
   let mut findings : Array Finding := #[]
-  for stx in command.topDown do
-    for message in nodeMessages role stx do
+  for (stx : Syntax) in command.topDown do
+    for (message : String) in nodeMessages role stx do
       let line : Nat := match stx.getPos? with
         | some pos => (fileMap.toPosition pos).line
         | none => 0
@@ -292,7 +675,7 @@ def parseCommands (path : FilePath) (role : Role) (fuel : Nat) :
     Elab.Frontend.FrontendM (Array Finding) := do
   let fileMap : FileMap := (← Elab.Frontend.getInputContext).fileMap
   let mut findings : Array Finding := #[]
-  for _ in [0:fuel] do
+  for (_ : Nat) in [0:fuel] do
     Elab.Frontend.updateCmdPos
     let commandState : Elab.Command.State ← Elab.Frontend.getCommandState
     let scope : Elab.Command.Scope := commandState.scopes.head!
@@ -354,7 +737,7 @@ def syntaxFindings (path : FilePath) (role : Role) (parsed : ParsedHeader)
   let fuel : Nat := parsed.inputCtx.inputString.length + 1
   let (commandRules, final) ←
     ((parseCommands path role fuel).run { inputCtx := parsed.inputCtx }).run state
-  for message in final.commandState.messages.toList do
+  for (message : Message) in final.commandState.messages.toList do
     if message.severity == .error then
       findings := findings.push ⟨s!"{path}:{message.pos.line}", s!"does not parse: " ++
         s!"{(← message.data.toString).trimAscii}; owned code may use only syntax that Lean " ++
@@ -378,7 +761,7 @@ def syntaxAudit (allowInitializers : BaseIO Unit) (files : Array (FilePath × Ro
         try
           pure (.ok (← importModules parsed.key.1 {} (trustLevel := 1024) (loadExts := true)
             (level := level)))
-        catch error => pure (.error (toString error))
+        catch error : IO.Error => pure (.error (toString error))
     environments := (parsed.key, env) :: environments
     findings := findings ++ (← syntaxFindings path role parsed env)
   pure findings
@@ -386,7 +769,7 @@ def syntaxAudit (allowInitializers : BaseIO Unit) (files : Array (FilePath × Ro
 /-- Formatting findings for every owned file: the text rules alone. -/
 def formatAudit : IO (Array Finding) := do
   let mut findings : Array Finding := #[]
-  for path in ← sourceFiles do
+  for (path : FilePath) in ← sourceFiles do
     findings := findings ++ textFindings path (← IO.FS.readFile path)
   pure findings
 
@@ -396,7 +779,7 @@ def sourceAudit (allowInitializers : BaseIO Unit) : IO (Array Finding) := do
   let mut files : Array (FilePath × Role) := #[]
   if ← FilePath.pathExists "lakefile.lean" then
     findings := findings.push ⟨"lakefile.lean", "use lakefile.toml; it cannot run code"⟩
-  for path in ← sourceFiles do
+  for (path : FilePath) in ← sourceFiles do
     match roleOf (moduleOf path) with
     | none =>
       findings := findings.push ⟨s!"{path}",
@@ -407,15 +790,15 @@ def sourceAudit (allowInitializers : BaseIO Unit) : IO (Array Finding) := do
 /-- The modules owned files import from the project's dependencies, which the source audit
 loads for their syntax and so must be built first. Toolchain modules are always built. -/
 def dependencyImports : IO (Array Name) := do
-  let toolchain : String := ((← findSysroot) / "lib" / "lean").toString
+  let toolchain : FilePath := (← findSysroot) / "lib" / "lean"
   let mut modules : Array Name := #[]
-  for path in ← sourceFiles do
+  for (path : FilePath) in ← sourceFiles do
     if (roleOf (moduleOf path)).isSome then
-      for imported in (← parseFileHeader path (← IO.FS.readFile path)).key.1 do
+      for (imported : Import) in (← parseFileHeader path (← IO.FS.readFile path)).key.1 do
         if !modules.contains imported.module then
           let inToolchain : Bool ←
-            try pure ((← findOLean imported.module).toString.startsWith toolchain)
-            catch _ => pure false
+            try pure (toolchain.components.isPrefixOf (← findOLean imported.module).components)
+            catch _ : IO.Error => pure false
           if !inToolchain then
             modules := modules.push imported.module
   pure modules

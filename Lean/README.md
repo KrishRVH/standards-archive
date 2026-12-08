@@ -92,18 +92,24 @@ needs [bubblewrap](https://github.com/containers/bubblewrap) installed.
 
 Every guard below runs in `lean:standards:check`, and every finding says how
 to fix it. The audit's `self-test` check, which `lean:lint` runs first, proves
-that the rules fire. Each case is a specification module and a library module
-that break one text, source, or environment rule. The check builds them in a
-temporary project, in a separate process, and runs the `format`, `source`, and
-environment checks on that project with the case's own policy exceptions. A
-case fails unless every rule that should report the break does, and a control
-fails if any rule fires on compliant code. Each case also requires the walk of
-its compiled code, given fuel for one step, to run out of fuel wherever the
-code reaches a compiler-generated function, and one control requires its code
-to reach one. Probes run `source` and `manifest` on temporary projects that
-break the configuration, ownership, and manifest rules, and run `source` on a
-module whose `#eval` would end the process with a success code, which fails
-unless the check reports the `#eval` instead of running it.
+that the rules fire. Each case is a specification module and a library module,
+and a test or executable module where it needs one, that break one text,
+source, or environment rule, in one or more of its forms. The check builds
+them in a temporary project, in a separate process, and runs the `format`,
+`source`, and environment checks on that project with the case's own policy
+exceptions; two controls limit the environment rules to the library modules
+or to the test modules, as the checks that cover only those modules do. Cases
+import Batteries' tactic modules, Std.Do, and Std.WP where their rules match
+that syntax, and the audit imports the modules that define it, so the
+compiler checks every syntax kind the binder rule names. A case fails unless
+every rule that should report a break does, and a control fails if any rule
+fires on compliant code. Each case also requires the walk of its compiled
+code, given fuel for one step, to run out of fuel wherever the code reaches a
+compiler-generated function, and one control requires its code to reach one.
+Probes run `source` and `manifest` on temporary projects that break the
+configuration, ownership, and manifest rules, and run `source` on a module
+whose `#eval` would end the process with a success code, which fails unless
+the check reports the `#eval` instead of running it.
 
 Toolchain and dependencies:
 
@@ -156,10 +162,74 @@ cannot run before the rule that bans it, in the build or in the audit:
   `nolint`, which records a linter exception.
 - Every simplifier call names its lemmas with `only`, and `simp?` and its
   relatives are banned, so no proof depends on the simp set of the day.
-- Every binder has a type: declaration binders, `fun`, `∀`, `∃`, `let`,
-  `have`, `do` bindings, and `intro`. Every definition states its result type.
-  Pattern binders in `match`, `cases`, `induction`, and `for` take their types
-  from the value they destructure.
+- Every binder states its type. Declaration and `given` binders, structure
+  fields, `fun`, `∀`, `∃`, `Σ`, and subtype binders, structure-instance field
+  binders, `catch` handlers, `erased` bindings with `:=` or `←`, Std.Do `⇓`
+  binders, Std.Do's `mhave` and `mreplace`, and `do` bindings with `←` carry
+  one, and so do `let`, `have`, `where`, and `let rec` definitions and their
+  binders. Every definition and `example` states its result type. `intro` and
+  `funext` name at least one variable, each with its type. `rintro`, `ext`,
+  `ext1`, Batteries' `rcongr`, `congr ... with`, and `by_contra`, and
+  `obtain` without a value introduce variables from the goal, so each
+  top-level pattern is written `(pattern : Type)`, or `rintro`, `obtain`, and
+  `by_contra` give one type after the patterns. `(name :)` writes no type.
+- No written type has a hole, such as `_`, `?_`, or `?x`, where a term goes,
+  since a hole leaves the type, or part of it, to be inferred: not as the
+  whole type, in parentheses, under a type ascription, as in `(_ :)` or
+  `(_ : Type)`, or inside a larger type, as in `List _`, `id _`, or
+  `by exact _`. The rule reads the type after a colon in a binder, a
+  signature, a `let`, `have`, `fun`, or `∀` type, a type ascription
+  `(e : T)`, a pattern, `catch`, `suffices`, `mhave`, `mreplace`, or
+  `grind`'s `have`, and the class of an instance binder. A `_` that names a
+  binder or a `let`, as in `fun (_ : Nat) => ...`, `∀ _ : Nat, ...`,
+  `∃ _ : Nat, ...`, `(_ : Nat) → ...`, `let _ : Nat := ...`, or
+  `⇓ (_ : Nat) => ...`, or that matches anything in the pattern of a `match`
+  alternative, a `let`, `if let`, or `do` binding, or a `for` loop, is not
+  part of a type. A universe `_`, as in `Type _`, is a universe level, not a
+  term.
+- Syntax that cannot state a binder's type is rejected, and each finding names
+  the form to write instead: `intros`; `ext`, `ext1`, `rcongr`, and
+  `congr ... with` without patterns; `by_contra` with neither a pattern nor a
+  type; `fun`, `intro`, `catch`, and structure-instance fields written as match
+  alternatives; binder predicates such as `∀ x ∈ s`; the `(· + 1)` function
+  shorthand; `termination_by` binders; `generalize`; `extract_lets`; the
+  elaborator's `let_mvar%`; Std.Do's `mspecialize_pure` and `mdup`; and
+  `match_expr` and `let_expr` patterns that bind names. So is any other syntax
+  whose names are `binderIdent`s and that the rule does not check, such as
+  `conv`'s `ext` or Batteries' `∀ᵉ`. An identifier that binds a name parses like
+  one that refers to a name, so syntax that binds plain identifiers has no such
+  catch-all: the rule checks each form, found by reviewing every syntax
+  definition in core Lean, Std, Batteries, and Plausible that takes an
+  identifier.
+- A pattern destructures unless it is a single name, even one that names a
+  constructor, or `_`, whether alone, in parentheses, as `name@_`, after
+  `rcases`' `@`, or as `(name :)`. In a term pattern, a name of several
+  components, such as `Option.none`, names a constructor, so it destructures.
+  A pattern that destructures gives its names the types of the parts it
+  matches. One that does not takes no type from anything, so wherever the rule
+  checks patterns it must state its type: write `let name : Type := ...` for
+  `let` and `have`, and for `let ... := ... | ...` and `if let`, whose
+  alternative never runs; `let name : Type ← ...` for `let ... ←`;
+  `for (name : Type) in ...`; `obtain name : Type := ...`; and
+  `rcases value with name : Type`. With several targets, as in
+  `obtain ⟨a, b⟩ := x, y` or `rcases x, y with ⟨a, b⟩`, the tactic gives each
+  target but the last one component of a tuple pattern, the last target the
+  remaining components, and a target left without a component `_`, so the
+  rule judges each target's pattern on its own: every target gets a
+  component, one that only names its target is written `(name : Type)`, and
+  `obtain` with several values gives no type after its pattern, since that
+  type covers only the first value. The `rcases` patterns `rfl` and `-` bind
+  no name, and neither does reassigning a `let mut` variable, as
+  `name := ...`, `name ← ...`, or `(a, b) := ...`. `match` alternatives are
+  not checked, so a catch-all `| name => ...` is allowed, as are definitions
+  by equations, whose signatures state the types, and Std.WP `frames`
+  patterns, which match a program's arguments.
+- Names that `cases`, `induction`, and `injection` give to the parts of a
+  value, and names that `case`, `next`, and `rename_i`, and their `conv` and
+  `grind` forms, give to hypotheses that already have types, need no type of
+  their own, and neither do the hypotheses of `if h : c`, `match h : e`,
+  `cases h : e`, `rcases h : e`, `by_cases h : p`, `for h : x in xs`,
+  `let (eq := h)`, `suffices h : p`, and `clear_value`.
 - Every `.lean` file belongs to an owned module root and parses with only the
   syntax that Lean and the project's dependencies define.
 
@@ -185,10 +255,11 @@ checks on the compiled declarations:
 - Every public library and executable definition meets a contract. A contract
   is a `Prop`-valued definition in a specification module; its explicit
   arguments are the implementations it constrains, and its implicit and
-  instance arguments are parameters. A library theorem such as
+  instance arguments are parameters. A library or executable theorem such as
   `theorem advance_spec : AdvanceSpec advance` shows a definition meets it, and
   counts only if the contract's every explicit argument is an owned definition
-  applied to distinct variables, and the theorem has no hypotheses. Private
+  applied to distinct variables, and the theorem has no hypotheses. A theorem
+  in a test module meets no contract. Private
   definitions, and helpers nested under a definition's name as `where` and
   `let rec` declare them, need no contract: the contracts of the definitions
   that use them cover them. An `@[expose]` body cannot use a private
@@ -211,8 +282,18 @@ checks on the compiled declarations:
   compiler generated for it, contains no external declaration and calls no
   unsafe function outside a per-declaration exception. The template has one:
   the test runner's specialized array loop reads through `Array.ugetBorrowed`.
-- An exception that names no declaration, or that the declaration no longer
-  needs, is itself a finding.
+- An exception that names no declaration, that its declaration no longer
+  needs, or that covers a declaration its rule never applies to, such as a
+  contract exemption for a private definition or a theorem, or a uniqueness
+  exemption for a declaration that is not a contract some definition meets,
+  is itself a finding.
+- Each check judges the contract and uniqueness rules, and their exemptions,
+  only for the declarations of the modules it covers. `environment` covers the
+  specification, library, and executable modules and imports them all, so it
+  sees every theorem that can meet a contract or prove its uniqueness.
+  `test-environment` covers the test modules, which need no contracts, and
+  need not import every such theorem. No declaration's contract is judged by
+  both checks, so they cannot disagree.
 
 Tests:
 
@@ -255,7 +336,7 @@ exception only when a dependency outside the project forces it, as core
 definitions with no pure statement to prove, such as `main`, and uniqueness
 exemptions cover contracts that deliberately admit several implementations.
 The audit rejects an exception once its declaration is gone or no longer needs
-it.
+it, and rejects one its rule never applies to.
 
 ## Not Included
 

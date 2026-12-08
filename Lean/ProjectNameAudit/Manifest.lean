@@ -78,11 +78,11 @@ def manifestAudit : IO (Array Finding) := do
     let packages : Array Json := (manifest.getObjValAs? (Array Json) "packages").toOption.getD #[]
     let names : Array String := packages.map (fun (entry : Json) =>
       (entry.getObjValAs? String "name").toOption.getD "")
-    for package in allowedPackages do
+    for (package : String) in allowedPackages do
       if !names.contains package then
         findings := findings.push ⟨"lake-manifest.json",
           s!"allowed package {package} is unused; remove it from `allowedPackages` in Policy.lean"⟩
-    for entry in packages do
+    for (entry : Json) in packages do
       findings := findings ++ (← packageFindings entry)
   pure findings
 
