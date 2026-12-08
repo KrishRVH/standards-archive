@@ -35,6 +35,8 @@ while IFS= read -r -d '' file; do
   files+=("$file")
 done < <(list_files)
 
-if ((${#files[@]} > 0)); then
-  printf '%s\0' "${files[@]}" | xargs -0 -P "$JOBS" -n 16 clang-format "${FORMAT_ARGS[@]}"
+if ((${#files[@]} == 0)); then
+  echo "No C++ sources found under $SRC_ROOT." >&2
+  exit 1
 fi
+printf '%s\0' "${files[@]}" | xargs -0 -P "$JOBS" -n 16 clang-format "${FORMAT_ARGS[@]}"

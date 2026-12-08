@@ -75,6 +75,7 @@ int main() {
 CPP
 
   cmake -S "$consumer" -B "$consumer/build" -G Ninja \
+    -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_PREFIX_PATH="$install_prefix"
   cmake --build "$consumer/build" --parallel "$JOBS"
   "$consumer/build/consumer"
