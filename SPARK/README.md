@@ -51,4 +51,5 @@ unproved checks as failures, and runs a small executable test project.
 Before using the template, replace `project_name` in `alire.toml`, project
 files, package names, and test names. If the project uses different project
 file names, set `SPARK_PROJECT_FILE` and `SPARK_TEST_PROJECT_FILE` in its mise
-environment.
+environment. `spark:test` runs `build/tests/bin/project-tests`, so a replacement
+test project keeps that `Exec_Dir`.
