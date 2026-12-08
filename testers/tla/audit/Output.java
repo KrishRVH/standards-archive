@@ -16,7 +16,7 @@ final class Output {
   /// Standard output, for findings and results.
   static final PrintWriter OUT = writer(FileDescriptor.out);
 
-  /// Standard error, for usage errors.
+  /// Standard error, for usage errors and for findings that must stay out of a command's results.
   static final PrintWriter ERR = writer(FileDescriptor.err);
 
   /// A UTF-8 writer on a file descriptor that flushes at every line.

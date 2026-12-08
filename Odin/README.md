@@ -35,11 +35,10 @@ no check-only mode.
 The formatter channel is mutable by design. The committed fixture lock records
 the reviewed nightly asset and GitHub-published checksum, so replacement fails
 closed, but it cannot preserve an asset after OLS rotates the nightly release.
-After reviewing a replacement, run `mise run --skip-tools odin:fmt:update` to
-refresh its checksum before mise attempts installation, then force-reinstall the
-formatter. Relocking alone can leave a warm machine on the old cached binary.
-The formatting adapter requires a POSIX shell; native Windows remains
-unverified.
+After reviewing a replacement, run `mise run --skip-tools odin:fmt:update`. It
+refreshes the checksum before mise attempts installation, then force-reinstalls
+the formatter, because relocking alone can leave a warm machine on the old
+cached binary.
 
 Tests keep Odin's default parallel execution and per-run random seed, which the
 runner reports for reproduction. The required lanes disable animated output,

@@ -165,21 +165,21 @@ final class Trees {
     return Optional.empty();
   }
 
-  /// The key of a definition: the module that writes it and its name there. A definition that an
-  /// INSTANCE brings in has the key of the definition it instantiates.
+  /// The qualified name of a definition: the module that writes it and its name there. A definition
+  /// that an INSTANCE brings in has the qualified name of the definition it instantiates.
   ///
   /// @param definition a user-defined operator
-  /// @return its key
-  static QualifiedName key(OpDefNode definition) {
+  /// @return its qualified name
+  static QualifiedName qualifiedName(OpDefNode definition) {
     OpDefNode source = definition.getSource();
     return new QualifiedName(source.getLocation().source(), source.getName().toString());
   }
 
-  /// The key of a declaration.
+  /// The qualified name of a declaration.
   ///
   /// @param declaration a constant or variable declaration
-  /// @return its key
-  static QualifiedName key(OpDeclNode declaration) {
+  /// @return its qualified name
+  static QualifiedName qualifiedName(OpDeclNode declaration) {
     return new QualifiedName(declaration.getLocation().source(), declaration.getName().toString());
   }
 
@@ -236,13 +236,13 @@ final class Trees {
     return reference(node).map(definition -> definition);
   }
 
-  /// The keys of a definition and of every definition it uses, directly or through others,
-  /// instances' substitutions included.
+  /// The qualified names of a definition and of every definition it uses, directly or through
+  /// others, instances' substitutions included.
   ///
   /// @param definition a user-defined operator
-  /// @return the keys
+  /// @return the qualified names
   static Set<QualifiedName> dependencies(OpDefNode definition) {
-    Set<QualifiedName> keys = new HashSet<>();
+    Set<QualifiedName> names = new HashSet<>();
     Set<OpDefNode> seen = Collections.newSetFromMap(new IdentityHashMap<>());
     Deque<OpDefNode> pending = new ArrayDeque<>();
     pending.push(definition);
@@ -251,7 +251,7 @@ final class Trees {
       if (!seen.add(current)) {
         continue;
       }
-      keys.add(key(current));
+      names.add(qualifiedName(current));
       for (SemanticNode node : nodes(current.getBody())) {
         if (node instanceof OpApplNode apply
             && apply.getOperator() instanceof OpDefNode used
@@ -265,7 +265,7 @@ final class Trees {
         }
       }
     }
-    return keys;
+    return names;
   }
 
   /// The user-defined operator a node applies, with or without arguments.
@@ -284,10 +284,10 @@ final class Trees {
   /// Whether a node is a bare reference to a definition.
   ///
   /// @param node a node
-  /// @param key the definition's key
+  /// @param name the definition's qualified name
   /// @return whether the node applies that definition to no arguments
-  static boolean refersTo(SemanticNode node, QualifiedName key) {
-    return reference(node).map(definition -> key(definition).equals(key)).orElse(false);
+  static boolean refersTo(SemanticNode node, QualifiedName name) {
+    return reference(node).map(definition -> qualifiedName(definition).equals(name)).orElse(false);
   }
 
   /// Splits a formula into the operands of its top-level conjunctions, infix or bulleted.

@@ -17,8 +17,9 @@ mise run lua:test
 mise run lua:standards:check
 ```
 
-`lua:lint` installs pinned Luacheck into `.lua_modules` with the `luarocks` that
-ships with the pinned Lua, then runs Luacheck and gates LuaLS's JSON
-diagnostics. `lua:test` installs pinned Busted only when `.busted`, `spec/`,
-`specs/`, `test/`, or `tests/` is present. Test runs add `src/` to `LUA_PATH`
-so fixtures and copied projects can require modules by their package name.
+`lua:install` installs pinned Luacheck into `.lua_modules` with the `luarocks`
+that ships with the pinned Lua, plus pinned Busted when `.busted`, `spec/`,
+`specs/`, `test/`, or `tests/` is present. `lua:lint` runs Luacheck and gates
+LuaLS's JSON diagnostics. `lua:test` runs Busted when one of those test markers
+is present, with `src/` on `LUA_PATH` so fixtures and copied projects can
+require modules by their package name.

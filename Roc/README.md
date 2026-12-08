@@ -52,7 +52,7 @@ name, filename, and package exposure with the real package name. Keep
 `main.roc` as the package root, or update the explicit task paths when the
 project chooses another root.
 
-The fixture stops at a package boundary and chooses no platform. An executable
+The template stops at a package boundary and chooses no platform. An executable
 must deliberately select and review the platform that defines its capabilities;
 the template does not hide a universal application platform.
 

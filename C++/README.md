@@ -144,9 +144,10 @@ mise run cpp:standards:check
 `cpp:lint` runs `run-clang-tidy` over every translation unit in the
 `build/clang` compilation database, then `clangd --check` on each header with
 interpolated compile flags. clangd alone skips some clang-tidy checks, including
-the Clang Static Analyzer. The clang-tidy profile curates bugprone, CERT, C++
-Core Guidelines, modernize, performance, portability, readability, and selected
-Google checks, removes known noisy rules, and blocks on every remaining finding.
+the Clang Static Analyzer. The clang-tidy profile curates bugprone, CERT, Clang
+Static Analyzer, C++ Core Guidelines, modernize, performance, portability,
+readability, and selected Google checks, removes known noisy rules, and blocks
+on every remaining finding.
 `cpp:test` builds with warnings as errors and runs pinned LLVM `clang++` Debug
 with ASan/UBSan and an optimized Release build. It also installs the CMake
 package config and verifies that a tiny external CMake consumer can link

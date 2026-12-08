@@ -50,7 +50,7 @@ final class Processes {
 
   /// Deletes a directory tree.
   ///
-  /// @param directory the working directory
+  /// @param directory the directory to delete
   /// @throws IOException if a file cannot be deleted
   static void delete(Path directory) throws IOException {
     if (!Files.exists(directory)) {

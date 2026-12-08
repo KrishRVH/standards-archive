@@ -7,7 +7,7 @@ import java.util.Set;
 import org.jspecify.annotations.NullMarked;
 
 /// The project-specific inputs to the audit. Everything else in the audit is generic. Each entry
-/// says why it exists, and the audit reports an entry that no longer applies.
+/// says why it exists, and the audit reports an entry that nothing needs.
 @NullMarked
 final class Policy {
   /// Not instantiable: the policy is a set of constants.
@@ -44,9 +44,9 @@ final class Policy {
           new Violation("MCCounterDoubled", "MCCounter"),
           new Violation("MCCounterUnfair", "MCCounter"));
 
-  /// The inductive invariant of each model-checked module. For each model's constants, Apalache
-  /// proves that it holds initially, that every step preserves it, and that it implies every
-  /// invariant the model checks.
+  /// The inductive invariant of each module a passing model checks. For each model's constants,
+  /// Apalache proves that it holds initially, that every step preserves it, and that it implies
+  /// every invariant the model checks.
   static final Map<String, String> INDUCTIVE_INVARIANTS = Map.of("Counter", "TypeOK");
 
   /// Definitions in model-checked modules that may use CHOOSE, as "Module!Definition". Each entry

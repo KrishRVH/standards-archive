@@ -271,8 +271,8 @@ def commandFindings (path : FilePath) (fileMap : FileMap) (role : Role) (command
       findings := findings.push ⟨s!"{path}:{line}", message⟩
   pure findings
 
-/-- Commands the parser elaborates: they only set the scope later commands parse in, such as a
-namespace whose scoped syntax a dependency defines. -/
+/-- Commands the source audit elaborates as it parses: they only set the scope later commands
+parse in, such as a namespace whose scoped syntax a dependency defines. -/
 def scopeCommands : List SyntaxNodeKind :=
   [``Lean.Parser.Command.namespace, ``Lean.Parser.Command.section, ``Lean.Parser.Command.end,
     ``Lean.Parser.Command.open]

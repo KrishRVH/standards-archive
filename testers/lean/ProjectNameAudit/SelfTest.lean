@@ -4,7 +4,7 @@ import ProjectNameAudit.Source
 /-!
 # Audit self-test
 
-Proves every audit rule fires. Each case is a small specification module and a
+Proves that audit rules fire. Each case is a small specification module and a
 library module that imports it, and together they break one rule; the audit
 must report a finding containing the expected text. Control cases must produce
 no finding at all, so the rules also prove they do not fire on compliant code.

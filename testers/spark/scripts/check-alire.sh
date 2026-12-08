@@ -64,7 +64,7 @@ check_manifest() {
   )"
   if [[ -n "$missing_spark_mode" ]]; then
     printf '%s\n' "$missing_spark_mode" >&2
-    fail "Ada sources must declare or inherit SPARK_Mode explicitly."
+    fail "Ada sources must declare SPARK_Mode explicitly."
   fi
 }
 

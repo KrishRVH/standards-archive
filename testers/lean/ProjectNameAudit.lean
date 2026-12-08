@@ -9,9 +9,9 @@ import ProjectNameAudit.Source
 Lake's lint driver. Each subcommand prints its findings and exits nonzero if
 there are any:
 
-* `self-test`: proves every source and environment rule fires on modules that
-  break it, that none fires on compliant ones, and that `source` reports a
-  banned command without running it.
+* `self-test`: runs cases that each break one text, source, or environment rule
+  and must report it, controls that must report nothing, and a probe that
+  `source` reports a banned command without running it.
 * `format`: text rules for every owned `.lean` file.
 * `source`: ownership and syntax rules for every owned `.lean` file. The build
   runs it before compiling any owned module, so no banned command can run first.
@@ -42,7 +42,7 @@ def shippedRoots : Array Name := #[`ProjectName, `ProjectNameMain]
 /-- Test roots, audited separately because they also define `main`. -/
 def testRoots : Array Name := #[`ProjectNameTests]
 
-/-- Owned modules, by source path, whose role places them in the given roots' audit. -/
+/-- Owned modules, found by source path, whose role is one of `roles`. -/
 def modulesFor (roles : List Role) : IO (Array Name) := do
   let modules : Array Name := (← sourceFiles).map moduleOf
   pure (modules.filter (fun (module : Name) =>

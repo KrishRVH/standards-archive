@@ -52,7 +52,7 @@ DATED_NAME = re.compile(r"(19|20)\d\d-\d\d-\d\d")
 # an expansion such as `build-"${TARGET}"`, and lines that change directory (`mise -C`,
 # `mise --cd`, a `cd` or `pushd` command) are skipped.
 MISE_RUN = re.compile(
-    r"(?:^|[;&|(`\"'=:])\s*mise run ((?://[\w./-]*)?:?[A-Za-z0-9][\w:.*-]*)(\.\.\.)?(?=$|[\s;&|)]|[`\"'](?:$|[\s,.;:)\]}]))"
+    r"(?:^|[;&|(`\"'=:])\s*mise run ((?://[\w./-]*)?:?[A-Za-z0-9][\w:.*-]*)(?=$|[\s;&|)]|[`\"'](?:$|[\s,.;:)\]}]))"
 )
 EXPLICIT_DIRECTORY = re.compile(r"\bmise (-C|--cd)\b|(?:^|[;&|(`\"']\s*|\s)(cd|pushd)\s")
 DISCOVERY_FAILURE = re.compile(r"not a git repository \(or any")
@@ -275,7 +275,7 @@ def task_reference_findings(path: str, known: tuple[set[str], set[str]]) -> list
             continue
         for match in MISE_RUN.finditer(line):
             name = match.group(1).removeprefix(":").rstrip(".")
-            if match.group(2) or name.endswith(":") or "*" in name or "..." in name:
+            if name.endswith(":") or "*" in name or "..." in name:
                 continue
             # Outside a monorepo, mise lists no qualified names; `//:task` is the root task.
             if name.startswith("//") and qualified:

@@ -12,8 +12,8 @@ profile on every axis the toolchain allows: SPARK proves the absence of
 run-time errors and declared contracts with automatic provers; this profile
 requires every public definition to meet a contract that fixes its behavior
 completely, proved in the kernel, rechecked by three independent kernels, and
-confined to a constructive axiom base. Where a guard is impossible, the section
-below says why and shows the evidence.
+confined to a constructive axiom base. Where a guard is impossible,
+[Not Included](#not-included) says why and shows the evidence.
 
 ## Why Lean Is Here
 
@@ -29,7 +29,6 @@ below says why and shows the evidence.
   [lean4lean](https://github.com/digama0/lean4lean) in a kernel written, and
   partly verified, in Lean itself, and con-leche in a checker with a proof that
   no environment it accepts holds a proof of `False`.
-
 - Escape hatches are visible to a program. `sorry`, `native_decide`, axioms,
   `partial`, `unsafe`, `implemented_by`, and `@[extern]` all leave marks in the
   compiled environment, so a metaprogram can reject them mechanically instead
@@ -39,10 +38,11 @@ below says why and shows the evidence.
 
 Copy every file in this folder into a Lean project, and copy
 `Mise/conf.d/20-lean.toml` into `.config/mise/conf.d/`. Replace `ProjectName`
-and `project_name` in file names, module names, `lakefile.toml`, and the audit
-policy (`ProjectNameAudit/Policy.lean` and the roots in
-`ProjectNameAudit.lean`). The shared `.gitignore` covers `.lake/`, where Lake
-writes dependencies and build output.
+and `project_name` in file names, module names, `lakefile.toml`,
+`scripts/check.sh`, the mise tasks, and the audit policy
+(`ProjectNameAudit/Policy.lean` and the roots in `ProjectNameAudit.lean`). The
+shared `.gitignore` covers `.lake/`, where Lake writes dependencies and build
+output.
 
 The layout follows Lake's conventions:
 
@@ -64,8 +64,9 @@ The layout follows Lake's conventions:
 - `ProjectNameAudit.lean` and `ProjectNameAudit/`: the audit, a Lean program
   that is Lake's lint driver. `ProjectNameAudit/Policy.lean` holds every
   project-specific input and every exception, each with its reason.
-- `scripts/check.sh`: the steps that orchestrate external programs: the
-  independent kernels and the reproducibility check.
+- `scripts/check.sh`: the steps that orchestrate external programs: the source
+  audit before the build, the import check, the independent kernels, and the
+  reproducibility check.
 - `lean-toolchain`, `lake-manifest.json`: the exact compiler and every
   dependency commit. Both are committed and audited.
 
@@ -82,26 +83,26 @@ mise run lean:standards:check
 ```
 
 `mise install` builds nanoda from its pinned commit, and the first build
-clones the pinned Lake dependencies. After that the gate needs no network, and
-`lean:reproduce` proves it. The gate runs on Linux: the offline rebuild uses
-`unshare` for a network-less user namespace, and `lake check` needs
-[bubblewrap](https://github.com/containers/bubblewrap) installed.
+clones the pinned Lake dependencies. After that the gate needs no network;
+`lean:reproduce` proves it for the build. The gate runs on Linux: the offline
+rebuild uses `unshare` for a network-less user namespace, and `lake check`
+needs [bubblewrap](https://github.com/containers/bubblewrap) installed.
 
 ## Guards
 
 Every guard below runs in `lean:standards:check`, and every finding says how
 to fix it. The audit's `self-test` check, which `lean:lint` runs first,
-elaborates a specification module and a library module that break each source
-and environment rule, each case in its own process, and fails unless the rule
-reports it, and fails if any rule fires on a compliant control. It also runs
-`source` on a module whose `#eval` would end the process with a success code,
-and fails unless the check reports the `#eval` instead of running it.
+elaborates cases that each break one text, source, or environment rule, each
+case a specification module and a library module in its own process. It fails
+unless the rule reports the break, and fails if any rule fires on a compliant
+control. It also runs `source` on a module whose `#eval` would end the process
+with a success code, and fails unless the check reports the `#eval` instead of
+running it.
 
 Toolchain and dependencies:
 
 - Lean 4.36.0 is pinned by its GitHub release digest. The release bundles
   `leanexport` and the independent checkers that `lake check --paranoid` runs.
-
 - `lean-toolchain` must name exactly the running compiler.
 - Every Lake dependency must be on the audit allowlist, come from an https
   GitHub URL, and be pinned to a full commit hash in both `lakefile.toml` and
@@ -126,20 +127,20 @@ Compilation:
   `lake shake` must find no unused or missing imports in them.
 
 Source rules, from the audit's `source` check, which `lean:build` runs before
-it compiles the library, executable, or tests. The check parses each file without elaborating
-it, with the syntax of the file's dependency imports, so a banned command, such
-as an `#eval` that ends the process with a success code, cannot run before the
-rule that bans it, in the build or in the audit:
+it compiles the library, executable, or tests. The check parses each file
+without elaborating it, with the syntax of the file's dependency imports, so a
+banned command, such as an `#eval` that ends the process with a success code,
+cannot run before the rule that bans it, in the build or in the audit:
 
 - Banned keywords: `sorry`, `admit`, `native_decide`, `decide +native`,
   `bv_decide`, and the other kernel bypasses; `set_option` and
   `unlock_limits` (options belong in `lakefile.toml`, so no proof can raise
   `maxHeartbeats` or set `debug.skipKernelTC`); `axiom`, `opaque`, `partial`,
   `unsafe` (outside the audit tool, which must call Lean's importer), and
-  `noncomputable`; every `#` command;
-  `run_cmd` and its relatives; every macro, syntax, notation, elaborator,
-  simplification procedure, and initializer command, including every
-  `builtin_` and `register_` command; and search tactics such as `exact?`.
+  `noncomputable`; every `#` command; `run_cmd` and its relatives; every
+  macro, syntax, notation, elaborator, simplification procedure, and
+  initializer command, including every `builtin_` and `register_` command; and
+  search tactics such as `exact?`.
 - Banned attributes, named as Lean's elaborator names them:
   `implemented_by`, `extern`, `export`, `never_extract`, `csimp`, and `cpass`,
   which replace or expose compiled code; `init`, which would run inside the
@@ -153,7 +154,8 @@ rule that bans it, in the build or in the audit:
   `have`, `do` bindings, and `intro`. Every definition states its result type.
   Pattern binders in `match`, `cases`, `induction`, and `for` take their types
   from the value they destructure.
-- Every `.lean` file belongs to an owned module root and elaborates on its own.
+- Every `.lean` file belongs to an owned module root and parses with only the
+  syntax that Lean and the project's dependencies define.
 
 Formatting, from the audit's `format` check: LF line endings, no tabs, no
 trailing whitespace, at most 100 characters per line as in Mathlib, exactly one
@@ -209,7 +211,7 @@ checks on the compiled declarations:
 Tests:
 
 - `decide` examples check concrete cases in the kernel at build time.
-- `lake test` runs the same cases and four Plausible properties, with a fixed
+- `lake test` runs concrete cases and four Plausible properties, with a fixed
   seed and 1000 samples each, against the native binary: the kernel proves the
   definitions, and the tests check what the compiler made of them.
 
@@ -295,7 +297,6 @@ profile:
 - Replaying the test and audit roots through `lake check --paranoid`: their
   exports hold most of Lean, and each takes the bundled checkers more than ten
   minutes. `leanchecker-paranoid --fresh` and lean4lean replay them instead.
-
 - Mathlib: its style linters, including the one for non-terminal `simp`, live
   in Mathlib, which would add hundreds of modules to every build. The audit
   enforces a stricter rule directly: every simplifier call uses `only`.

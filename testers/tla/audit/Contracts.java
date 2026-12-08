@@ -53,14 +53,14 @@ final class Contracts {
   /// @param invariants the invariants it checks
   /// @param properties the properties it checks
   /// @param violation whether TLC must find a violation
-  /// @param mutated the definition a mutant overrides, if it is a mutant
+  /// @param broken the invariant or property the configuration breaks, if it is a valid mutant
   private record Resolved(
       String config,
       String checked,
       Set<QualifiedName> invariants,
       Set<QualifiedName> properties,
       boolean violation,
-      Optional<QualifiedName> mutated) {
+      Optional<QualifiedName> broken) {
     /// Copies every collection, so the record cannot change once it is made.
     ///
     /// @param config the configuration's name
@@ -68,20 +68,20 @@ final class Contracts {
     /// @param invariants the invariants it checks
     /// @param properties the properties it checks
     /// @param violation whether TLC must find a violation
-    /// @param mutated the definition a mutant overrides, if it is a mutant
+    /// @param broken the invariant or property the configuration breaks, if it is a valid mutant
     Resolved(
         String config,
         String checked,
         Set<QualifiedName> invariants,
         Set<QualifiedName> properties,
         boolean violation,
-        Optional<QualifiedName> mutated) {
+        Optional<QualifiedName> broken) {
       this.config = config;
       this.checked = checked;
       this.invariants = Collections.unmodifiableSet(new LinkedHashSet<>(invariants));
       this.properties = Collections.unmodifiableSet(new LinkedHashSet<>(properties));
       this.violation = violation;
-      this.mutated = mutated;
+      this.broken = broken;
     }
   }
 
@@ -127,7 +127,7 @@ final class Contracts {
     Set<QualifiedName> properties = new HashSet<>();
     c.invariants().forEach(name -> resolve(root, name, where).ifPresent(invariants::add));
     c.properties().forEach(name -> resolve(root, name, where).ifPresent(properties::add));
-    @Var Optional<QualifiedName> mutated = Optional.empty();
+    @Var Optional<QualifiedName> broken = Optional.empty();
     if (!violation) {
       if (!c.overrides().isEmpty()) {
         facts.add(where, "a passing model overrides nothing; move the override to a mutant");
@@ -136,9 +136,9 @@ final class Contracts {
         facts.add(where, "the model checks no invariant or property");
       }
     } else {
-      mutated = violation(where, module, root, c, invariants, properties);
+      broken = violation(where, module, root, c, invariants, properties);
     }
-    configs.add(new Resolved(config, checked, invariants, properties, violation, mutated));
+    configs.add(new Resolved(config, checked, invariants, properties, violation, broken));
   }
 
   /// Checks the shape of a configuration that TLC must find violated.
@@ -149,7 +149,7 @@ final class Contracts {
   /// @param c the configuration
   /// @param invariants its resolved invariants
   /// @param properties its resolved properties
-  /// @return the overridden definition, if the configuration is a valid mutant
+  /// @return the invariant or property the configuration checks, if it is a valid mutant
   private Optional<QualifiedName> violation(
       String where,
       String module,
@@ -163,7 +163,7 @@ final class Contracts {
     }
     if (c.overrides().isEmpty()) {
       if (!c.properties().isEmpty()
-          || invariants.stream().anyMatch(key -> !key.module().equals(module))) {
+          || invariants.stream().anyMatch(invariant -> !invariant.module().equals(module))) {
         facts.add(
             where,
             "a witness checks one INVARIANT defined in its model module, which TLC must find"
@@ -185,9 +185,9 @@ final class Contracts {
       return Optional.empty();
     }
     boolean valid =
-        target.map(key -> project.modules().get(key.module()) == Role.SYSTEM).orElse(false)
-            && replacement.map(key -> key.module().equals(module)).orElse(false)
-            && checked.stream().noneMatch(key -> key.module().equals(module));
+        target.map(name -> project.modules().get(name.module()) == Role.SYSTEM).orElse(false)
+            && replacement.map(name -> name.module().equals(module)).orElse(false)
+            && checked.stream().noneMatch(formula -> formula.module().equals(module));
     if (!valid) {
       facts.add(
           where,
@@ -217,16 +217,16 @@ final class Contracts {
   /// @param root the model module
   /// @param name the name
   /// @param where the configuration's location
-  /// @return the definition's key, or empty when the module defines no such operator
+  /// @return the definition's qualified name, or empty when the module defines no such operator
   private Optional<QualifiedName> resolve(ModuleNode root, String name, String where) {
     Optional<OpDefNode> definition = Trees.definition(root, name);
     if (definition.isEmpty()) {
       facts.add(where, name + " is not a definition of " + Trees.name(root));
       return Optional.empty();
     }
-    QualifiedName key = Trees.key(definition.get());
-    facts.uses.add(key);
-    return Optional.of(key);
+    QualifiedName qualified = Trees.qualifiedName(definition.get());
+    facts.uses.add(qualified);
+    return Optional.of(qualified);
   }
 
   /// Checks that every system and inductive invariant is model-checked, and every spec refined.
@@ -313,7 +313,7 @@ final class Contracts {
   /// Checks that every checked invariant and property has a mutant that breaks it.
   private void mutants() {
     Set<QualifiedName> broken = new HashSet<>();
-    configs.forEach(config -> config.mutated().ifPresent(broken::add));
+    configs.forEach(config -> config.broken().ifPresent(broken::add));
     Set<QualifiedName> checked = new TreeSet<>(Comparator.comparing(QualifiedName::toString));
     for (Resolved config : configs) {
       if (!config.violation()) {
@@ -321,18 +321,18 @@ final class Contracts {
         checked.addAll(config.properties());
       }
     }
-    for (QualifiedName key : checked) {
-      if (!broken.contains(key)) {
+    for (QualifiedName formula : checked) {
+      if (!broken.contains(formula)) {
         facts.add(
-            project.relative(project.moduleFile(key.module())),
+            project.relative(project.moduleFile(formula.module())),
             "no mutant shows that TLC finds "
-                + key.name()
+                + formula.name()
                 + " violated; add a configuration that overrides one definition and checks it");
       }
     }
   }
 
-  /// Checks that every policy entry still applies.
+  /// Checks that every policy entry names something that needs it.
   private void policy() {
     for (String id : project.chooseExceptions()) {
       if (!facts.chooseUsers.contains(id)) {
@@ -369,14 +369,14 @@ final class Contracts {
 
   /// Checks that every definition, constant, and instance of a model-checked module is used.
   private void unused() {
+    var rules = new Rules(project, facts);
     for (Map.Entry<String, Sany.Parsed> entry : parsed.entrySet()) {
       if (project.modules().get(entry.getKey()) == Role.PROOFS) {
         continue;
       }
-      var rules = new Rules(project, facts);
       ModuleNode root = entry.getValue().root();
       for (OpDefNode definition : Trees.definitions(root)) {
-        if (!facts.uses.contains(Trees.key(definition))) {
+        if (!facts.uses.contains(Trees.qualifiedName(definition))) {
           facts.add(
               rules.where(definition),
               "definition "
@@ -385,7 +385,7 @@ final class Contracts {
         }
       }
       for (OpDeclNode constant : Trees.constants(root)) {
-        if (!facts.uses.contains(Trees.key(constant))) {
+        if (!facts.uses.contains(Trees.qualifiedName(constant))) {
           facts.add(rules.where(constant), "constant " + Trees.name(constant) + " is unused");
         }
       }
@@ -401,7 +401,7 @@ final class Contracts {
 
   /// The passing configurations of a module.
   ///
-  /// @param module a model-checked module
+  /// @param module a specification or system module
   /// @return the passing configurations whose model module extends it
   private List<Resolved> passing(String module) {
     return configs.stream()

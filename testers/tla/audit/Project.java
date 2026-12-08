@@ -19,7 +19,7 @@ import org.jspecify.annotations.NullMarked;
 /// @param libraries library modules owned modules may load
 /// @param models models TLC must check exhaustively
 /// @param violations models whose one invariant or property TLC must find violated
-/// @param inductiveInvariants the inductive invariant of each model-checked module
+/// @param inductiveInvariants the inductive invariant of each module a passing model checks
 /// @param chooseExceptions definitions that may use CHOOSE, as "Module!Definition"
 @NullMarked
 record Project(
@@ -39,7 +39,7 @@ record Project(
   /// @param libraries library modules owned modules may load
   /// @param models models TLC must check exhaustively
   /// @param violations models whose one invariant or property TLC must find violated
-  /// @param inductiveInvariants the inductive invariant of each model-checked module
+  /// @param inductiveInvariants the inductive invariant of each module a passing model checks
   /// @param chooseExceptions definitions that may use CHOOSE, as "Module!Definition"
   Project(
       Path root,

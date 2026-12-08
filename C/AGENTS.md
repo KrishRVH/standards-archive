@@ -144,7 +144,7 @@ and review.
 - State whether truncation is rejected, reported with required size, or an
   intentional result. Silent truncation is not a defensive policy.
 
-Enforcement: selected string analyzer checks and review of API contracts.
+Enforcement: advisory string analyzer checks and review of API contracts.
 
 ## I/O and resources
 

@@ -146,7 +146,7 @@ prove() {
   done
 }
 
-# Every check after the build, in gate order, with the tools already on PATH.
+# The build and every check, in gate order, with the tools already on PATH.
 gate() {
   build
   format_modules check

@@ -57,7 +57,7 @@ final class Models {
           "^\\s*\\|*(line (\\d+), col (\\d+) to line \\d+, col \\d+ of module (\\S+)):"
               + " (\\d+)(:\\d+)?\\s*$");
 
-  /// Message classes, from tlc2.output.MP.
+  /// TLC's class for an error, from tlc2.output.MP.
   private static final int ERROR = 1;
 
   /// TLC's class for a message that reports a TLC bug.
@@ -283,7 +283,7 @@ final class Models {
     }
   }
 
-  /// Checks that every action found a new state and every expression ran in some model.
+  /// Checks that some model takes every action in a reachable state and evaluates every expression.
   ///
   /// @param project the project
   /// @param coverage the coverage summed over every passing model

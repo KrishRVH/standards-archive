@@ -80,8 +80,8 @@ checksum_expr = '"sha256:" + trim(body)'
 
 # NullAway, Error Prone's null-safety checker, with the dataflow library it
 # loads and the JSpecify annotations it reads. Maven Central publishes no
-# SHA-256 for the NullAway and JSpecify jars, so their digests are pinned here,
-# each checked against Central's SHA-1 and MD5 when it was added.
+# SHA-256 for the NullAway and JSpecify jars, so their digests are pinned here;
+# check a changed digest against the jar's SHA-1 and MD5 files on Central.
 [tools."http:nullaway"]
 version = "0.14.4"
 url = "https://repo1.maven.org/maven2/com/uber/nullaway/nullaway/{{ version }}/nullaway-{{ version }}.jar"

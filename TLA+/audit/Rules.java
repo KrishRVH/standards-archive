@@ -366,8 +366,8 @@ final class Rules {
       return;
     }
     Optional<QualifiedName> spec =
-        Trees.reference(sides.get(0)).filter(Trees::direct).map(Trees::key);
-    if (spec.isEmpty() || !spec.get().name().equals("Spec") || !modelChecked(spec.get())) {
+        Trees.reference(sides.get(0)).filter(Trees::direct).map(Trees::qualifiedName);
+    if (spec.isEmpty() || !spec.get().name().equals("Spec") || !checkable(spec.get().module())) {
       return;
     }
     SemanticNode right = sides.get(1);
@@ -376,15 +376,16 @@ final class Rules {
     Trees.reference(formula)
         .filter(Trees::direct)
         .ifPresent(definition ->
-            facts.claims.put(new Facts.Claim(spec.get(), Trees.key(definition), always), where));
+            facts.claims.put(
+                new Facts.Claim(spec.get(), Trees.qualifiedName(definition), always), where));
   }
 
-  /// Whether a key names a definition in a specification or system module.
+  /// Whether a module is a specification or system module, which a model module may extend.
   ///
-  /// @param key the key
-  /// @return whether the module may be model-checked
-  private boolean modelChecked(QualifiedName key) {
-    Role role = project.modules().get(key.module());
+  /// @param module a module's name
+  /// @return whether a passing model may check the module
+  private boolean checkable(String module) {
+    Role role = project.modules().get(module);
     return role == Role.SPECIFICATION || role == Role.SYSTEM;
   }
 
@@ -631,7 +632,7 @@ final class Rules {
   /// @param node the formula
   /// @param bound the variables of the universal quantifiers around it
   /// @param domains what each variable ranges over, when that is a constant or a definition
-  /// @param vars the key of `vars`
+  /// @param vars the qualified name of `vars`
   /// @param steps the steps `Next` takes
   /// @return whether every fair action is a step of `Next`
   private static boolean fair(
@@ -697,15 +698,16 @@ final class Rules {
   /// @param steps the steps Next takes
   private void spec(
       OpDefNode init, OpDefNode next, OpDefNode tuple, OpDefNode spec, Set<Step> steps) {
-    QualifiedName vars = Trees.key(tuple);
+    QualifiedName vars = Trees.qualifiedName(tuple);
     List<SemanticNode> conjuncts = Trees.conjuncts(spec.getBody());
     boolean safety =
         conjuncts.size() >= 2
-            && Trees.refersTo(conjuncts.get(0), Trees.key(init))
+            && Trees.refersTo(conjuncts.get(0), Trees.qualifiedName(init))
             && Trees.operator(conjuncts.get(1)).equals("[]")
             && Trees.operator(Trees.operands(conjuncts.get(1)).get(0)).equals("$SquareAct")
             && Trees.refersTo(
-                Trees.operands(Trees.operands(conjuncts.get(1)).get(0)).get(0), Trees.key(next))
+                Trees.operands(Trees.operands(conjuncts.get(1)).get(0)).get(0),
+                Trees.qualifiedName(next))
             && Trees.refersTo(Trees.operands(Trees.operands(conjuncts.get(1)).get(0)).get(1), vars);
     if (!safety) {
       facts.add(where(spec), "Spec must begin Init /\\ [][Next]_vars");
@@ -744,10 +746,10 @@ final class Rules {
     Optional<QualifiedName> target =
         Trees.reference(refinement.get().getBody())
             .filter(definition -> Trees.name(definition).contains("!"))
-            .map(Trees::key)
-            .filter(key ->
-                key.name().equals("Spec")
-                    && project.modules().get(key.module()) == Role.SPECIFICATION);
+            .map(Trees::qualifiedName)
+            .filter(spec ->
+                spec.name().equals("Spec")
+                    && project.modules().get(spec.module()) == Role.SPECIFICATION);
     if (target.isEmpty()) {
       facts.add(
           where(refinement.get()),
@@ -766,7 +768,7 @@ final class Rules {
     List<String> owned =
         root.getExtendedModuleSet(false).stream()
             .map(Trees::name)
-            .filter(module -> modelChecked(new QualifiedName(module, "")))
+            .filter(this::checkable)
             .sorted()
             .toList();
     if (owned.size() != 1) {
@@ -791,7 +793,7 @@ final class Rules {
       references(top, Optional.empty());
     }
     for (OpDefNode definition : Trees.definitions(root)) {
-      references(definition.getBody(), Optional.of(Trees.key(definition)));
+      references(definition.getBody(), Optional.of(Trees.qualifiedName(definition)));
     }
   }
 
@@ -811,9 +813,9 @@ final class Rules {
       }
       if (operator instanceof OpDefNode definition
           && definition.getKind() == ASTConstants.UserDefinedOpKind) {
-        QualifiedName key = Trees.key(definition);
-        if (!self.equals(Optional.of(key))) {
-          facts.uses.add(key);
+        QualifiedName used = Trees.qualifiedName(definition);
+        if (!self.equals(Optional.of(used))) {
+          facts.uses.add(used);
         }
         String name = Trees.name(definition);
         if (name.contains("!")) {
@@ -822,7 +824,7 @@ final class Rules {
                   definition.getLocation().source(), name.substring(0, name.indexOf('!'))));
         }
       } else if (operator instanceof OpDeclNode declaration) {
-        facts.uses.add(Trees.key(declaration));
+        facts.uses.add(Trees.qualifiedName(declaration));
       }
     }
   }
@@ -830,7 +832,7 @@ final class Rules {
   /// Checks that a node has a doc comment, and an Apalache type annotation when required.
   ///
   /// @param where the node's location
-  /// @param node a node of its body
+  /// @param node the declaration, definition, instance, assumption, or theorem
   /// @param label what the node is, for findings
   /// @param typed whether the node needs a type annotation
   private void documented(String where, SemanticNode node, String label, boolean typed) {
@@ -853,8 +855,8 @@ final class Rules {
 
   /// A finding location for a node.
   ///
-  /// @param node a node of its body
-  /// @return its owned module's file and line
+  /// @param node a node
+  /// @return its file and line when an owned module holds it, or its module's name and line
   String where(SemanticNode node) {
     return Sany.location(project, node.getLocation(), node.getLocation().source());
   }

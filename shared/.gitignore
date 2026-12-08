@@ -214,7 +214,6 @@ __pycache__/
 /htmlcov/
 
 # Rust
-/target/
 **/target/
 **/mutants.out/
 **/mutants.out.old/

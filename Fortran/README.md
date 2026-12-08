@@ -28,7 +28,7 @@ provide a project lockfile equivalent to Cargo or Composer.
 The standards check verifies Findent formatting for Git-tracked and non-ignored
 `.f90` and `.F90` sources, rejects wildcard and moving Git dependencies, rejects
 fixed-form source extensions, builds and tests with GNU Fortran warnings
-promoted to errors, parses source through fortls debug diagnostics, and
+promoted to errors, parses each source file with the fortls debug parser, and
 generates API documentation with FORD.
 
 ## Policy

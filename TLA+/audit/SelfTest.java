@@ -17,17 +17,18 @@ import org.jspecify.annotations.NullMarked;
 
 /// The audit's own tests. A compliant fixture project must pass the source audit with no findings,
 /// and each case breaks one rule of the fixture and must get a finding from that rule. The text
-/// rules and the TLC output checks run on small inputs the same way.
+/// rules and the TLC and Apalache output checks run on small inputs the same way, and the table of
+/// which roles may load which is checked entry by entry.
 @NullMarked
 final class SelfTest {
   /// Not instantiable.
   private SelfTest() {}
 
-  /// A rule-breaking change to the fixture and the finding it must cause.
+  /// A change to the fixture and the finding it must cause.
   ///
-  /// @param name what the change breaks
+  /// @param name what the changed fixture has
   /// @param change the change
-  /// @param expected text the finding's message must contain
+  /// @param expected text a finding's message must contain, or empty when the change breaks no rule
   private record Case(String name, Consumer<Fixture> change, String expected) {}
 
   /// The failures of the checks run so far, and how many ran.
@@ -1292,7 +1293,7 @@ final class SelfTest {
       c.change().accept(fixture);
       expect(c.name(), audit(fixture, tlaps), c.expected(), results);
     }
-    // SANY keeps global state between parses, so the control runs again after every case.
+    // SANY keeps global state between parses, so the control runs again after the cases.
     control(tlaps, results);
     text(results);
     tlc(results);

@@ -1,7 +1,3 @@
-# Locking the mojo wheel graph uses the pypi backend's `with` and `expose`
-# options, and mise 2026.9.16 reads the revision 3 lockfile it writes.
-min_version = "2026.9.16"
-
 [env]
 # Skip Modular's telemetry upload, which calls the network.
 MODULAR_TELEMETRY_ENABLED = "0"

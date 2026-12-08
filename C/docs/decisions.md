@@ -320,8 +320,8 @@ a translation unit whose declared profile exposes those calls.
 
 Broad wildcard families are disabled. Under clang-tidy 23.1.6 they resolve to
 310 checks:
-108 `bugprone`, 42 `cert`, 131 analyzer, 22 `performance`, six `portability`,
-and one readability check. Many are C++, Objective-C, or platform-specific.
+109 `bugprone`, 42 `cert`, 131 analyzer, 22 `performance`, and six `portability`
+checks. Many are C++, Objective-C, or platform-specific.
 Hard checks are explicit and limited to top-level checks with seeded
 evidence. The additional analyzer-core names in the 24-check resolution are
 dependencies of those top-level path checks, not independent compliance

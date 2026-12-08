@@ -19,10 +19,12 @@ WSL integration, Colima on macOS, or Podman. Check the engine with
 mise run dagger:standards:check
 ```
 
-For a standalone CLI on WSL or macOS, select the release from the mise fragment
-with the installer's `DAGGER_VERSION` variable. Set `BIN_DIR` to a directory
-on your path. Check `dagger version`, then run `dagger call --help` from the
-project root to list its functions. [Dagger CLI installation](https://docs.dagger.io/getting-started/install/)
+For a standalone CLI on WSL or macOS, follow the
+[Dagger CLI installation](https://docs.dagger.io/getting-started/install/)
+guide. Select the release from the mise fragment with the installer's
+`DAGGER_VERSION` variable, and set `BIN_DIR` to a directory on your path.
+Check `dagger version`, then run `dagger call --help` from the project root to
+list its functions.
 
 Run other Dagger commands with the pinned version through `mise exec`, for
 example `mise exec -- dagger develop` after you change the module or the CLI
@@ -36,9 +38,8 @@ build utilities required by native tools. PHP also requires parser generators
 and development libraries for GD, Oniguruma, and ZIP. The module installs
 them from signed Debian release and security snapshots. The snapshot date and
 both multi-architecture image digests are pinned in `dagger/src/index.ts`.
-The module caches tool installs
-under `/mise`, enables strict lockfile mode, and runs `mise install` followed
-by `mise run standards:check`. The companion mise fragment pins the Dagger CLI.
+The module caches tool installs under `/mise`, enables strict lockfile mode,
+and runs `mise install` followed by `mise run standards:check`.
 
 The module's `packageManager` pins npm 11: npm 12 supports Node.js 24 only from
 24.15.0, and the Dagger 0.21.12 TypeScript runtime runs the module on its

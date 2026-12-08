@@ -4,10 +4,10 @@ Copy `config.toml` to `.config/mise/config.toml`, `tasks/hygiene` to
 `.config/mise/tasks/hygiene`, and the selected `conf.d/*.toml` files to
 `.config/mise/conf.d/`.
 
-The copyable configuration requires mise `2026.6.12` or newer. That is the
-first release supporting the checksum-backed HTTP lock metadata used by the
-Odin formatter; it is a minimum, not an executable pin. A language fragment
-that needs a later release sets its own `min_version`.
+The copyable configuration requires mise `2026.11.16` or newer, the release
+that the catalog's CI and Dagger module run; the fixtures' revision 5 lockfiles
+need at least 2026.11.15. The setting is a minimum, not an executable pin. A
+language fragment that needs a later release sets its own `min_version`.
 
 Use `mise run` for project workflows so a developer can build, format, or test
 without knowing the underlying toolchain. Dagger is optional; when a project
@@ -82,9 +82,9 @@ project's shared `.gitleaks.toml` secret scan, and `hygiene`. `sbom` writes a
 fresh CycloneDX JSON SBOM under `sbom/` for release and audit workflows;
 `SYFT_SOURCE_NAME` and `SYFT_SOURCE_VERSION` control its source metadata. If
 the project includes `10-dagger.toml` and the Dagger module,
-`dagger:standards:check` runs `standards:check` in a digest-pinned
-Debian build environment; the
-[Dagger guide](../Dagger/README.md) describes its pins and source filtering.
+`dagger:standards:check` runs `standards:check` in a digest-pinned Debian
+build environment; the [Dagger guide](../Dagger/README.md) describes its pins
+and source filtering.
 
 Commit the lockfile generated for the chosen config layout. With this template's
 `.config/mise/config.toml` layout, mise writes `.config/mise/mise.lock`. Use
@@ -95,19 +95,34 @@ run standards:check` instead of project-wide `locked = true`, which can also
 constrain tools from a developer's global mise configuration.
 
 Language task files are additive. Keep only the `conf.d/20-*.toml` files that
-match the project languages; the aggregate `fmt`, `fmt:check`, `lint`, `test`,
-`standards`, and `standards:check` tasks dispatch to Bend, C, C++, Elixir,
-Fortran, GDScript, Haskell, JavaScript, Julia, Lean, Lua, Mojo, MoonBit, Odin,
-PHP, Roc, Silk, SPARK/Ada, TLA+, Vx, Zero, and Zig when their project files
-are detected. Roc dispatch requires `main.roc`; Bend dispatch requires
-`PROOF.bend`; Zero dispatch requires `zero.toml`; Silk dispatch requires
-`silk.toml`; MoonBit dispatch requires `moon.mod`; Lean dispatch requires
-`lean-toolchain` plus `lakefile.toml`; TLA+ dispatch requires
-`audit/Policy.java` plus a `.tla` file under `src/`; Julia dispatch requires `Project.toml`
-plus a `.jl` file under `src/`; Odin, Mojo, and Vx dispatch require an owned
-source file under `src/` or `tests/`; GDScript dispatch requires
-`project.godot` and an owned script under `src/` or `tests/`; JavaScript
-dispatch requires `package.json` plus `jsconfig.json`.
+match the project languages. The aggregate `fmt`, `fmt:check`, `lint`, `test`,
+`standards`, and `standards:check` tasks dispatch to each language whose
+project files are detected:
+
+- Bend: `PROOF.bend`.
+- C: `CMakeLists.txt` plus a `.c` file at most four levels deep.
+- C++: `CMakeLists.txt` plus a C++ source, header, or module file at most four
+  levels deep.
+- Elixir: `mix.exs`.
+- Fortran: `fpm.toml`.
+- GDScript: `project.godot` plus a `.gd` file under `src/` or `tests/`.
+- Haskell: `cabal.project`, or a `.cabal` file at most two levels deep.
+- JavaScript: `package.json` plus `jsconfig.json`.
+- Julia: `Project.toml` plus a `.jl` file directly in `src/`.
+- Lean: `lean-toolchain` plus `lakefile.toml`.
+- Lua: `stylua.toml` or `.luarc.json`.
+- Mojo: a Mojo source file under `src/` or `tests/`.
+- MoonBit: `moon.mod`.
+- Odin: an `.odin` file under `src/` or `tests/`.
+- PHP: `composer.json`.
+- Roc: `main.roc`.
+- Silk: `silk.toml`.
+- SPARK/Ada: `alire.toml` plus an `.ads`, `.adb`, or `.gpr` file at most four
+  levels deep.
+- TLA+: `audit/Policy.java` plus a `.tla` file directly in `src/`.
+- Vx: a `.vx` file under `src/` or `tests/`.
+- Zero: `zero.toml`.
+- Zig: `build.zig`.
 
 Each language fragment expresses static workflow composition with native mise
 dependencies and structured task references. Shared install, restore,
@@ -147,7 +162,8 @@ the GitHub backend, naming each platform's compiler asset, and the mise lock
 records its GitHub release digest. Native `roc fmt`, warning-failing
 `roc check`, and top-level `expect` tests form the generic gate. The fixture is
 verified on Linux x64; the declared tool also maps the official Linux ARM64,
-macOS x64/Apple Silicon, and Windows x64 assets. Project-scoped format discovery requires a POSIX shell.
+macOS x64/Apple Silicon, and Windows x64 assets. Project-scoped format
+discovery requires a POSIX shell.
 
 The Bend task file pins an exact release by GitHub digest for Linux and
 macOS. Bend has no formatter, so `fmt` and `fmt:check` run the compiler check;
@@ -160,16 +176,16 @@ project-local depot in `.julia/`, so packages and precompile caches never touch
 tools; `julia:install` fails on a stale manifest, Runic owns formatting, and
 `julia:lint` runs Aqua and JET apart from `Pkg.test`.
 
-The Lean task file holds the catalog's strictest bar. It pins Lean 4.34.1 by
+The Lean task file holds the catalog's strictest bar. It pins Lean 4.36.0 by
 release digest, plus rust and nanoda; Lake dependencies (Batteries, Plausible,
-lean4export, lean4lean) are pinned to commits and Lake's caches are disabled.
+and lean4lean) are pinned to commits and Lake's caches are disabled.
 `lean:build` parses every owned file against the source rules, such as escape
 hatches and untyped binders, before compiling it; `lean:lint` runs a Lean audit
 that fails closed on non-constructive axioms, definitions without a contract,
 and missing docs; `lean:kernel` re-checks every declaration in leanchecker,
 lean4lean, and nanoda; and `lean:reproduce` rebuilds offline and requires
-byte-identical outputs. The gate takes about 5 minutes warm, the first build
-clones about 900 MB of dependencies, and the reproducibility step requires
+byte-identical outputs. The gate takes about 9 minutes warm, the first build
+clones the pinned Lake dependencies, and the reproducibility step requires
 Linux.
 
 The Mojo task file pins the official `mojo` PyPI wheel through mise's `pypi`
@@ -187,7 +203,7 @@ staged `moon info` check that keeps committed `.mbti` interfaces current. The
 fixture is verified on Linux x64.
 
 The Silk task file pins an exact Silk development release through mise's
-GitHub backend and conda-forge Clang 22. `silk format --check` covers source
+GitHub backend and conda-forge Clang 23. `silk format --check` covers source
 and `silk.toml`. `silk:lint` fails on any compiler warning, on a documentation
 link that resolves to nothing, and on a source module that no root reaches,
 since Silk never checks such a module. `silk:test` runs every test without
@@ -205,11 +221,11 @@ proof obligation; `tla:symbolic` checks inductive invariants with Apalache
 under both solvers; and `tla:reproduce` reruns the gate offline. The gate
 requires Linux.
 
-The Vx task file pins the compiler release, conda-forge LLVM 22 MLIR tools,
-and z3. Native `vx-format` is checked through a staged copy, `vxc` type,
-placement, and contract checks fail on warnings via its diagnostics JSON, and
-`tests/*_test.vx` programs run through the JIT. The toolchain is about 4 GB
-installed; the fixture is verified on Linux x64 only.
+The Vx task file pins the compiler release, whose Linux build carries LLVM 22,
+plus conda-forge libffi and a z3 release. Native `vx-format` is checked through a staged
+copy, `vxc` type, placement, and contract checks fail on warnings via its
+diagnostics JSON, and `tests/*_test.vx` programs run through the JIT. The
+toolchain is about 1 GB installed; the fixture is verified on Linux x64 only.
 
 The Zero task file pins an exact zerolang release through mise's GitHub
 backend. `zero:lint` and `zero:test` compile the committed `zero.graph` with

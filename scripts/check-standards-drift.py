@@ -7,13 +7,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
-
-try:
-    import tomllib
-except ModuleNotFoundError:
-    print("Python 3.11+ is required for tomllib. Run this through mise.", file=sys.stderr)
-    raise SystemExit(2) from None
 
 
 ROOT = Path(__file__).resolve().parents[1]

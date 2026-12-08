@@ -17,10 +17,10 @@ base, every check is shown able to fail, and every exception is written down
 with its reason. An invariant or property counts only when TLAPS proves it for
 every value of the constants that satisfies the assumptions, TLC checks it in
 every reachable state of a passing model, and a mutant model, which changes the
-design but not the claim, shows that TLC finds it violated. Apalache proves each
-system's inductive invariant inductive for every passing model's constants, and
-proves that it implies every invariant the model checks. Where a guard is
-impossible, the last section says why and shows the evidence.
+design but not the claim, shows that TLC finds it violated. For every passing
+model's constants, Apalache proves that the inductive invariant of the module
+the model checks is inductive and implies every invariant the model checks.
+Where a guard is impossible, the last section says why and shows the evidence.
 
 ## Why TLA+ Is Here
 
@@ -59,8 +59,8 @@ The layout:
   the TLA+ front end that TLC uses, and every configuration through TLC's own
   parser. `audit/Policy.java` holds every project-specific input: module
   roles, the passing models with the exact state count and depth TLC must
-  find, the violation models, each system's inductive invariant, the library
-  allowlists, and the exceptions.
+  find, the violation models, the inductive invariant of each module a passing
+  model checks, the library allowlists, and the exceptions.
 - `scripts/check.sh`: the steps that orchestrate external programs: the audit
   build, the formatters, TLAPS, and the reproducibility check.
 
@@ -102,10 +102,11 @@ Toolchain:
   The lock records the build the project last reviewed, so every install gets
   the same bytes; `tla:tlaps:update` moves to the current build, and the lock
   diff shows the change.
-- Error Prone 2.53.0, its dataflow library, and its annotations are pinned by
-  the SHA-256 files Maven Central publishes beside them. NullAway 0.14.4 and
-  JSpecify 1.0.1 have no published SHA-256, so the fragment pins their digests,
-  each checked against Central's SHA-1 and MD5.
+- Error Prone 2.53.0, its annotations, and the dataflow libraries of Error
+  Prone and NullAway are pinned by the SHA-256 files Maven Central publishes
+  beside them. NullAway 0.14.4 and JSpecify 1.0.1 have no published SHA-256, so
+  the fragment pins their digests; check a changed digest against Central's
+  SHA-1 and MD5 files before you commit it.
 - Every TLC and Apalache run gets a fresh home and temporary directory, and
   TLC a fresh metadata directory, so no earlier run or user setting changes a
   result.
@@ -119,8 +120,8 @@ Formatting, from `tla:fmt:check`:
   exactly one final newline. Lines in modules and configurations fit in 80
   columns, the formatter's width; Java lines fit in 100, google-java-format's.
 - The formatter indents the name of a commented `VARIABLE` by two spaces
-  under its comments, and repeats that output on every run, so the audit
-  accepts it. Each `CONSTANT` and `VARIABLE` keyword declares one name: the
+  under its comments, and repeats that output on every run, so the profile
+  keeps it. Each `CONSTANT` and `VARIABLE` keyword declares one name: the
   formatter rewrites comments between names in a list.
 
 Module rules, from the audit's `source` check:
@@ -185,8 +186,9 @@ Contracts between modules, models, theorems, and the policy, from the same
 check:
 
 - Every system has a passing model, and every specification is refined by a
-  system. Each passing model of a system checks `PROPERTY Refinement` and its
-  inductive invariant, and overrides nothing.
+  system. Each passing model overrides nothing and checks the inductive
+  invariant of the module it extends, and each passing model of a system checks
+  `PROPERTY Refinement`.
 - Every invariant or property a passing model checks has a theorem, `Spec =>
   []I` or `Spec => P`, about the module's own `Spec`, and every such theorem
   is checked by a passing model, so a wrong statement shows as a counterexample
@@ -202,7 +204,7 @@ check:
   A witness, such as `NeverSaturated`, is a model-module invariant TLC must
   find false, which shows the model reaches the states that matter.
 - Unused definitions, constants, and instances are findings, and so is any
-  policy entry that names nothing or is no longer needed.
+  policy entry that names nothing or that nothing needs.
 
 Models, from `tla:test`:
 
@@ -237,9 +239,10 @@ Symbolic checks, from `tla:symbolic`, with both Z3 and cvc5:
 
 - Apalache type-checks every specification, system, and model module.
 - Apalache checks each passing model's configuration to TLC's depth.
-- For each passing model's constants, Apalache proves the system's inductive
-  invariant holds in every initial state, is preserved by every step from any
-  state that satisfies it, and implies every invariant the model checks.
+- For each passing model's constants, Apalache proves that the inductive
+  invariant of the module the model checks holds in every initial state, is
+  preserved by every step from any state that satisfies it, and implies every
+  invariant the model checks.
   Apalache takes `INIT` and `NEXT` from a configuration file over its
   command-line options, so the audit writes a configuration for each check,
   and requires Apalache's logs to name the predicates and the solver it used.

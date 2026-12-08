@@ -39,7 +39,7 @@ Copy `src/`, `tests/`, `scripts/`, and `Mise/conf.d/20-vx.toml` into a Vx
 project. Replace `project_name` in file names and the test's `import` with the
 real module name.
 
-The fixture is CPU-only and runs without a GPU. Its library proves a small
+The template is CPU-only and runs without a GPU. Its library proves a small
 contract in a `pub` function; a function without `pub` is private to its file.
 `vxc` resolves imports only from the standard library, the compiled file's
 directory, and packages that `--package` declares, so `scripts/check.sh`
@@ -91,6 +91,6 @@ These generic defaults stay out on purpose:
   hardware the gate cannot assume. Add a `--machine` admission check when a
   project targets real devices.
 - `--verify-seams`: it proves cross-device transfer obligations, and a
-  CPU-only fixture has no seams to prove.
+  CPU-only template has no seams to prove.
 - A package manifest, build system, or external test framework: Vx defines
   none yet. Revise this template as upstream conventions emerge.

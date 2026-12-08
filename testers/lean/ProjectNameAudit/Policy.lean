@@ -22,7 +22,7 @@ inductive Role where
   | executable
   /-- Test harness code: no contracts, otherwise the library rules. -/
   | tests
-  /-- This audit tool: lexical and formatting rules only. -/
+  /-- This audit tool: source and formatting rules only. -/
   | audit
   deriving BEq, Repr
 

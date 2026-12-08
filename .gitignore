@@ -38,12 +38,6 @@ node_modules/
 # Generic generated output
 /.gstack/
 /.lycheecache
-/.cache/
-/build/
-/coverage/
-/dist/
-/out/
-/sbom/
 **/.cache/
 **/build/
 **/coverage/
@@ -63,9 +57,7 @@ mise.*.local.lock
 
 # Dagger module local output
 /dagger/.turbo/
-/dagger/dist/
 /testers/**/dagger/.turbo/
-/testers/**/dagger/dist/
 
 # Ada / SPARK generated output
 /alire/build_hash_inputs
@@ -137,11 +129,6 @@ mise.*.local.lock
 *.userosscache
 
 # Elixir / Erlang generated output
-/_build/
-/deps/
-/.elixir_ls/
-/cover/
-/doc/
 **/_build/
 **/deps/
 **/.elixir_ls/
@@ -153,9 +140,6 @@ rebar3.crashdump
 *.ez
 *.plt
 *.plt.hash
-/testers/**/_build/
-/testers/**/deps/
-/testers/**/.elixir_ls/
 
 # Fortran generated output
 *.mod
@@ -169,13 +153,10 @@ rebar3.crashdump
 *.test
 
 # Godot generated output
-/.godot/
 **/.godot/
 *.translation
 
 # Haskell generated output
-/dist-newstyle/
-/.stack-work/
 **/dist-newstyle/
 **/.stack-work/
 cabal.project.local
@@ -209,8 +190,6 @@ cabal.project.local~
 /.vite/
 
 # JVM / Kotlin / Gradle generated output
-/.gradle/
-/.kotlin/
 **/.gradle/
 **/.kotlin/
 *.class
@@ -222,8 +201,6 @@ replay_pid*
 .lua_modules/
 *.luac
 luac.out
-/testers/**/.lua-language-server/
-/testers/**/.lua_modules/
 
 # PHP generated output
 /.phpstan.cache/
@@ -252,17 +229,9 @@ __pycache__/
 *.py[codz]
 *.egg-info/
 /htmlcov/
-/testers/**/.coverage
-/testers/**/.mypy_cache/
-/testers/**/.pytest_cache/
-/testers/**/.ruff_cache/
-/testers/**/.venv/
-/testers/**/__pycache__/
-/testers/**/*.egg-info/
 /testers/**/htmlcov/
 
 # Rust
-/target/
 **/target/
 **/mutants.out/
 **/mutants.out.old/
@@ -282,8 +251,6 @@ __pycache__/
 *.program-graph
 
 # Zig generated output
-/.zig-cache/
-/zig-out/
 **/.zig-cache/
 **/zig-out/
 /zig-pkg/

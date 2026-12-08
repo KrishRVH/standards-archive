@@ -46,7 +46,7 @@ exact = ["check before signed arithmetic", "checked project_add API", "clang-ana
 rationale = "Representable public inputs must not reach undefined signed overflow or invalid shifts; checked outputs make failure explicit."
 repair = "Prove bounds before evaluation, preserve outputs on failure, and test both representable limits."
 exception = "A documented precondition is permitted only when every caller is inside the same enforceable contract; untrusted/public inputs use a checked result."
-fixture = "tests/project_tests.c; standards-tests/fixtures/runtime/allocation-size.c; analyzer/fixtures/invalid-shift.c; sanitizer/signed-overflow.c"
+fixture = "tests/project_tests.c; standards-tests/fixtures/runtime/allocation-size.c; standards-tests/analyzer/fixtures/invalid-shift.c; standards-tests/fixtures/sanitizer/signed-overflow.c"
 version = "ISO C99 arithmetic contract; Clang/UBSan 23.1.6"
 
 [[rule]]
@@ -158,7 +158,7 @@ exact = ["PROJECT_WERROR=ON", "-Werror"]
 rationale = "A reviewed warning matrix is enforceable only when findings cannot pass unnoticed."
 repair = "Fix the represented defect or document a narrow exception; do not remove Werror."
 exception = "Dependencies are not compiled under this private warning policy."
-fixture = "standards-tests/compiler/common-flags.txt, warning-cases.tsv, and run.sh run_warning_diagnostic_matrix"
+fixture = "standards-tests/compiler/common-flags.txt, warning-cases.tsv, and standards-tests/run.sh run_warning_diagnostic_matrix"
 version = "Clang 23.1.6; GCC 16.2.0"
 
 [[rule]]
@@ -172,7 +172,7 @@ exact = ["clang-debug: 1747-line sha256 contract", "gcc-debug: 547-line sha256 c
 rationale = "Wall, Wextra, Wpedantic, Wconversion, and default-on diagnostics are groups; pinned resolution hashes prevent an upgrade or option change from silently expanding the hard set."
 repair = "Review the full resolved output and group trees, update fixtures/rationales where signal changes, then deliberately update the contract."
 exception = "A resolved member is not an autonomous rewrite order; the agent correction protocol still requires a reachable path and semantics-preserving repair."
-fixture = "standards-tests/compiler/warning-resolution.txt and run.sh verify_warning_resolution"
+fixture = "standards-tests/compiler/warning-resolution.txt and standards-tests/run.sh verify_warning_resolution"
 version = "Clang/diagtool 23.1.6; GCC 16.2.0; LC_ALL=C"
 
 [[rule]]
@@ -351,7 +351,7 @@ profile = "all analysis"
 severity = "disabled-with-rationale"
 tool = "clang-tidy"
 exact = ["bugprone-*", "cert-*", "clang-analyzer-*", "performance-*", "portability-*"]
-rationale = "Broad families resolve 296 checks, including C++, Objective-C, OS-specific, duplicated, and upgrade-sensitive checks."
+rationale = "Broad families resolve 310 checks, including C++, Objective-C, OS-specific, duplicated, and upgrade-sensitive checks."
 repair = "Evaluate and name one check with a repair class and fixture before enabling it."
 exception = "No wildcard becomes hard; an exact pinned resolution is still required."
 fixture = "standards-tests/analyzer/hard-checks.txt"

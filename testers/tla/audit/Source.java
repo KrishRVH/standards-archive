@@ -53,7 +53,7 @@ final class Source {
   /// Runs the source audit.
   ///
   /// @param project the project
-  /// @return the findings and the library companions to re-prove
+  /// @return the findings, the library companions to re-prove, and what each model module extends
   /// @throws IOException if a file cannot be read
   static Result audit(Project project) throws IOException {
     var facts = new Facts();
