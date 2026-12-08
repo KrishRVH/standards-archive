@@ -79,8 +79,8 @@ wait_for = ["fortran:lint"]
 run = """
 set -eu
 # fpm builds the test-drive dev-dependency with these flags, and its source
-# trips unused-function and maybe-uninitialized, so only those stay warnings.
-strict_flags="-std=f2018 -Wall -Wextra -Wimplicit-interface -Wimplicit-procedure -Wsurprising -Werror -Wno-error=unused-function -Wno-error=maybe-uninitialized -pedantic -fcheck=all -fbacktrace"
+# trips maybe-uninitialized, so only that stays a warning.
+strict_flags="-std=f2018 -Wall -Wextra -Wimplicit-interface -Wimplicit-procedure -Wsurprising -Werror -Wno-error=maybe-uninitialized -pedantic -fcheck=all -fbacktrace"
 fpm test --profile debug --flag "$strict_flags"
 """
 
