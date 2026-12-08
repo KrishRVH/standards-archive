@@ -10,8 +10,9 @@ Lake's lint driver. Each subcommand prints its findings and exits nonzero if
 there are any:
 
 * `self-test`: runs cases that each break one text, source, or environment rule
-  and must report it, controls that must report nothing, and a probe that
-  `source` reports a banned command without running it.
+  and must report it, controls that must report nothing, and probes that run
+  `source` and `manifest` on projects that break their rules. One probe proves
+  that `source` reports a banned command without running it.
 * `format`: text rules for every owned `.lean` file.
 * `source`: ownership and syntax rules for every owned `.lean` file. The build
   runs it before compiling any owned module, so no banned command can run first.
@@ -42,14 +43,6 @@ def shippedRoots : Array Name := #[`ProjectName, `ProjectNameMain]
 /-- Test roots, audited separately because they also define `main`. -/
 def testRoots : Array Name := #[`ProjectNameTests]
 
-/-- Owned modules, found by source path, whose role is one of `roles`. -/
-def modulesFor (roles : List Role) : IO (Array Name) := do
-  let modules : Array Name := (← sourceFiles).map moduleOf
-  pure (modules.filter (fun (module : Name) =>
-    match roleOf module with
-    | some role => roles.contains role
-    | none => false))
-
 /-- Runs one subcommand and returns its exit code. `allowInitializers` re-enables initializer
 execution, which each environment import consumes. -/
 def runCheck (allowInitializers : BaseIO Unit) (check : String) : IO UInt32 := do
@@ -59,8 +52,10 @@ def runCheck (allowInitializers : BaseIO Unit) (check : String) : IO UInt32 := d
   | "source" => report check (← sourceAudit allowInitializers)
   | "manifest" => report check (← manifestAudit)
   | "environment" =>
-    report check (← environmentAudit shippedRoots (← modulesFor [.spec, .library, .executable]))
-  | "test-environment" => report check (← environmentAudit testRoots (← modulesFor [.tests]))
+    report check
+      (← environmentAudit exceptions shippedRoots (← modulesFor [.spec, .library, .executable]))
+  | "test-environment" =>
+    report check (← environmentAudit exceptions testRoots (← modulesFor [.tests]))
   | "dependency-imports" =>
     (← dependencyImports).forM (fun (module : Name) => IO.println module)
     pure 0

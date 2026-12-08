@@ -150,6 +150,14 @@ def sourceFiles : IO (Array FilePath) := do
   pure ((files.filter (fun (file : FilePath) => file.extension == some "lean")).qsort
     (fun (left : FilePath) (right : FilePath) => left.toString < right.toString))
 
+/-- Owned modules, found by source path, whose role is one of `roles`. -/
+def modulesFor (roles : List Role) : IO (Array Name) := do
+  let modules : Array Name := (← sourceFiles).map moduleOf
+  pure (modules.filter (fun (module : Name) =>
+    match roleOf module with
+    | some role => roles.contains role
+    | none => false))
+
 /-- Text rules: LF line endings, no tabs, no trailing whitespace, no invisible characters,
 bounded line length, and exactly one final newline. -/
 def textFindings (path : FilePath) (text : String) : Array Finding := Id.run do

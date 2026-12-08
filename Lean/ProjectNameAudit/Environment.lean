@@ -93,9 +93,9 @@ def kernelFindings (env : Environment) (decl : OwnedDecl) : Array Finding :=
 
 /-- The axiom rule: a declaration depends on no axiom outside the global allowance and its own
 exception, and its exception allows nothing it does not use. -/
-def axiomFindings (decl : OwnedDecl) : CoreM (Array Finding) := do
+def axiomFindings (exceptions : Exceptions) (decl : OwnedDecl) : CoreM (Array Finding) := do
   let used : Array Name ← collectAxioms decl.name
-  let excepted : List Name := exceptionFor axiomExceptions decl
+  let excepted : List Name := exceptionFor exceptions.axioms decl
   let extra : Array Name := used.filter (fun (axiomName : Name) =>
     !allowedAxioms.contains axiomName && !excepted.contains axiomName)
   let unneeded : List Name := excepted.filter (fun (axiomName : Name) => !used.contains axiomName)
@@ -132,8 +132,9 @@ def generatedClosure (env : Environment) (pending : List Name) (seen : NameSet) 
 external, and none of them calls an unsafe function outside its exception, which must still be
 needed. Calls into external runtime primitives such as `Nat.add` are expected; every compiled
 program makes them. A walk of the compiled code that cannot finish is a finding. -/
-def irFindings (env : Environment) (decl : OwnedDecl) : Array Finding := Id.run do
-  let excepted : List Name := exceptionFor unsafeCallExceptions decl
+def irFindings (exceptions : Exceptions) (env : Environment) (decl : OwnedDecl) :
+    Array Finding := Id.run do
+  let excepted : List Name := exceptionFor exceptions.unsafeCalls decl
   let some reached := generatedClosure env [decl.name] {} 100000
     | return #[⟨decl.label, "the audit's walk of the compiled code ran out of fuel before it " ++
         "reached every function; split the declaration into smaller ones"⟩]
@@ -160,11 +161,12 @@ def irFindings (env : Environment) (decl : OwnedDecl) : Array Finding := Id.run 
   pure findings
 
 /-- Every exception for a module in the environment names a declaration of that module. -/
-def staleExceptionFindings (env : Environment) (owned : Array OwnedDecl) : Array Finding :=
+def staleExceptionFindings (exceptions : Exceptions) (env : Environment)
+    (owned : Array OwnedDecl) : Array Finding :=
   let keys : List (Name × Name) :=
-    axiomExceptions.map (fun (entry : (Name × Name) × List Name) => entry.1) ++
-      unsafeCallExceptions.map (fun (entry : (Name × Name) × List Name) => entry.1) ++
-      contractExemptions ++ uniquenessExemptions
+    exceptions.axioms.map (fun (entry : (Name × Name) × List Name) => entry.1) ++
+      exceptions.unsafeCalls.map (fun (entry : (Name × Name) × List Name) => entry.1) ++
+      exceptions.contracts ++ exceptions.uniqueness
   (keys.filterMap (fun (key : Name × Name) =>
     if !env.header.moduleNames.contains key.1 then none
     else if owned.any (fun (decl : OwnedDecl) => (decl.module, decl.userName) == key) then none
@@ -268,7 +270,8 @@ every contract an implementation meets has a uniqueness theorem. Private definit
 nested under a definition's name as `where` and `let rec` declare them, are implementation
 details: the contracts of the definitions that use them cover them. Exemptions must still be
 needed. -/
-def contractFindings (env : Environment) (owned : Array OwnedDecl) : MetaM (Array Finding) := do
+def contractFindings (exceptions : Exceptions) (env : Environment) (owned : Array OwnedDecl) :
+    MetaM (Array Finding) := do
   let contracts : NameMap (List Bool) := owned.foldl
     (fun (acc : NameMap (List Bool)) (decl : OwnedDecl) =>
       if decl.role == .spec && decl.info matches .defnInfo _ then
@@ -294,7 +297,7 @@ def contractFindings (env : Environment) (owned : Array OwnedDecl) : MetaM (Arra
         used := used.insert contract
   let mut findings : Array Finding := #[]
   for decl in owned do
-    let exempt : Bool := contractExemptions.contains (decl.module, decl.userName)
+    let exempt : Bool := exceptions.contracts.contains (decl.module, decl.userName)
     if needsContract decl && !exempt && !bound.contains decl.name then
       let short : String := match decl.userName with
         | .str _ last => last
@@ -314,7 +317,7 @@ def contractFindings (env : Environment) (owned : Array OwnedDecl) : MetaM (Arra
     if used.contains decl.name then
       let expected : Expr ← uniquenessStatement decl.info
       let unique : Bool ← hasUniqueness owned decl.info expected
-      let exemptUnique : Bool := uniquenessExemptions.contains (decl.module, decl.userName)
+      let exemptUnique : Bool := exceptions.uniqueness.contains (decl.module, decl.userName)
       if !unique && !exemptUnique then
         let statement : String := (← ppExpr expected).pretty 1000
         findings := findings.push ⟨decl.label, "contract has no uniqueness theorem; prove " ++
@@ -365,34 +368,29 @@ def coverageFindings (env : Environment) (modules : Array Name) : IO (Array Find
         s!"resolves to {olean}, outside this project; rename the module"⟩
   pure findings
 
-/-- The rules that need no Batteries linters or build output: kernel, IR, axioms, contracts,
-specification imports, documentation, and stale exceptions. -/
-def declarationFindings (env : Environment) (owned : Array OwnedDecl) : IO (Array Finding) := do
-  let docs : Array Finding ← docFindings env owned
-  let context : Core.Context := { fileName := "<audit>", fileMap := default }
-  let (findings, _) ← (do
-    let mut findings : Array Finding := staleExceptionFindings env owned ++ specImportFindings env
-    for decl in owned do
-      findings := findings ++ kernelFindings env decl ++ irFindings env decl
-      findings := findings ++ (← axiomFindings decl)
-    pure (findings ++ (← (contractFindings env owned).run')) : CoreM (Array Finding)).toIO
-      context { env }
-  pure (docs ++ findings)
-
-/-- Runs every environment rule over the given root modules. `modules` lists the owned modules
-the roots must cover. -/
-def environmentAudit (roots : Array Name) (modules : Array Name) : IO (Array Finding) := do
+/-- Runs every environment rule over the given root modules, with the given exceptions. `modules`
+lists the owned modules the roots must cover. -/
+def environmentAudit (exceptions : Exceptions) (roots : Array Name) (modules : Array Name) :
+    IO (Array Finding) := do
   let imports : Array Import := (roots.push `Batteries.Tactic.Lint).map
     (fun (module : Name) => { module })
   let env : Environment ← importModules imports {} (trustLevel := 1024) (loadExts := true)
   let owned : Array OwnedDecl := ownedDecls env
   let coverage : Array Finding ← coverageFindings env modules
-  let declarationRules : Array Finding ← declarationFindings env owned
+  let docs : Array Finding ← docFindings env owned
+  let context : Core.Context := { fileName := "<audit>", fileMap := default }
+  let (declarationRules, _) ← (do
+    let mut findings : Array Finding :=
+      staleExceptionFindings exceptions env owned ++ specImportFindings env
+    for decl in owned do
+      findings := findings ++ kernelFindings env decl ++ irFindings exceptions env decl
+      findings := findings ++ (← axiomFindings exceptions decl)
+    let contracts : Array Finding ← (contractFindings exceptions env owned).run'
+    pure (findings ++ contracts) : CoreM (Array Finding)).toIO context { env }
   let declarations : Array Name := (owned.filter (fun (decl : OwnedDecl) =>
     !isGenerated env decl)).map (fun (decl : OwnedDecl) => decl.name)
-  let context : Core.Context := { fileName := "<audit>", fileMap := default }
   let (lints, _) ← (lintFindings declarations).toIO context { env }
-  pure (coverage ++ declarationRules ++ lints)
+  pure (coverage ++ docs ++ declarationRules ++ lints)
 
 /-- The written declarations of the given roles under the given roots, for exporting to an
 external kernel checker, which rechecks them with everything they depend on. -/

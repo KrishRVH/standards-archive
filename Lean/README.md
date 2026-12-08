@@ -91,13 +91,19 @@ needs [bubblewrap](https://github.com/containers/bubblewrap) installed.
 ## Guards
 
 Every guard below runs in `lean:standards:check`, and every finding says how
-to fix it. The audit's `self-test` check, which `lean:lint` runs first,
-elaborates cases that each break one text, source, or environment rule, each
-case a specification module and a library module in its own process. It fails
-unless the rule reports the break, and fails if any rule fires on a compliant
-control. It also runs `source` on a module whose `#eval` would end the process
-with a success code, and fails unless the check reports the `#eval` instead of
-running it.
+to fix it. The audit's `self-test` check, which `lean:lint` runs first, proves
+that the rules fire. Each case is a specification module and a library module
+that break one text, source, or environment rule. The check builds them in a
+temporary project, in a separate process, and runs the `format`, `source`, and
+environment checks on that project with the case's own policy exceptions. A
+case fails unless every rule that should report the break does, and a control
+fails if any rule fires on compliant code. Each case also requires the walk of
+its compiled code, given fuel for one step, to run out of fuel wherever the
+code reaches a compiler-generated function, and one control requires its code
+to reach one. Probes run `source` and `manifest` on temporary projects that
+break the configuration, ownership, and manifest rules, and run `source` on a
+module whose `#eval` would end the process with a success code, which fails
+unless the check reports the `#eval` instead of running it.
 
 Toolchain and dependencies:
 
@@ -272,6 +278,15 @@ profile:
   running inside a check could read the token and print it. Instead, no owned
   code runs before the source rules pass, so an audit check's exit code is its
   own.
+- A self-test case for the finding when the walk of compiled code runs out of
+  fuel. The walk takes at most 100000 steps, one for each call between
+  compiler-generated functions, and a limit that only the self-test passes would
+  be a test-only parameter. The test runner's `main`, the largest walk in the
+  template, takes 2420 steps. One declaration with 1024 array loops takes 2049
+  steps, and one with 4096 fails with "maximum recursion depth reached in the
+  code generator" under the default options the self-test elaborates with.
+  Instead, each case requires the walk, given fuel for one step, to return
+  `none` from every declaration whose code reaches a generated function.
 - Banning calls into external code: every compiled program calls external
   runtime primitives. The IR of `ProjectName.advance` calls `Nat.add` and
   `Nat.decLe`, both `@[extern]`. The audit bans owned external declarations and

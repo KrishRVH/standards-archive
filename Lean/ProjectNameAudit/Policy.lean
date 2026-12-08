@@ -3,8 +3,9 @@ import Lean
 /-!
 # Audit policy
 
-The project-specific inputs to the audit. Everything else in `ProjectNameAudit`
-is generic. Each exception names one declaration and says why it exists.
+The project-specific inputs to the audit and the types that hold them. Everything
+else in `ProjectNameAudit` is generic. Each exception names one declaration and
+says why it exists.
 -/
 
 namespace ProjectNameAudit
@@ -41,30 +42,36 @@ def roleOf (module : Name) : Option Role :=
 library stays constructive. -/
 def allowedAxioms : List Name := [`propext, `Quot.sound]
 
-/-- Extra axioms one declaration may depend on, keyed by module and declaration. -/
-def axiomExceptions : List ((Name × Name) × List Name) :=
-  [ -- Core `String` operations, including `String.toNat?`, depend on `Classical.choice`.
-    -- Parsing therefore stays in the executable, outside the constructive library.
-    ((`ProjectNameMain, `main), [`Classical.choice]),
-    -- Plausible's generators and its test runner depend on `Classical.choice`.
-    ((`ProjectNameTests, `checkProperty), [`Classical.choice]),
-    ((`ProjectNameTests, `main), [`Classical.choice])]
+/-- Per-declaration exceptions to the environment rules, each keyed by module and declaration. -/
+structure Exceptions where
+  /-- Extra axioms one declaration may depend on. -/
+  axioms : List ((Name × Name) × List Name) := []
+  /-- Unsafe functions one declaration's compiled code may call. The compiler reaches these
+  through core library code it specializes into the caller. -/
+  unsafeCalls : List ((Name × Name) × List Name) := []
+  /-- Definitions exempt from meeting a contract. -/
+  contracts : List (Name × Name) := []
+  /-- Contracts that deliberately admit more than one implementation, so they have no uniqueness
+  theorem, keyed by the contract. -/
+  uniqueness : List (Name × Name) := []
 
-/-- Unsafe functions one declaration's compiled code may call, keyed by module and declaration.
-The compiler reaches these through core library code it specializes into the caller. -/
-def unsafeCallExceptions : List ((Name × Name) × List Name) :=
-  [ -- Plausible's runner is specialized with core `Array` iteration, which reads elements
-    -- through `Array.ugetBorrowed` after a bounds check.
-    ((`ProjectNameTests, `main), [`Array.ugetBorrowed])]
-
-/-- Definitions exempt from meeting a contract, keyed by module and declaration. -/
-def contractExemptions : List (Name × Name) :=
-  [ -- The `IO` entry point has no pure statement to prove; tests run it end to end.
-    (`ProjectNameMain, `main)]
-
-/-- Contracts that deliberately admit more than one implementation, so they have no uniqueness
-theorem, keyed by module and contract. Each entry needs a comment that says why. -/
-def uniquenessExemptions : List (Name × Name) := []
+/-- This project's exceptions. Each entry needs a comment that says why. -/
+def exceptions : Exceptions where
+  axioms :=
+    [ -- Core `String` operations, including `String.toNat?`, depend on `Classical.choice`.
+      -- Parsing therefore stays in the executable, outside the constructive library.
+      ((`ProjectNameMain, `main), [`Classical.choice]),
+      -- Plausible's generators and its test runner depend on `Classical.choice`.
+      ((`ProjectNameTests, `checkProperty), [`Classical.choice]),
+      ((`ProjectNameTests, `main), [`Classical.choice])]
+  unsafeCalls :=
+    [ -- Plausible's runner is specialized with core `Array` iteration, which reads elements
+      -- through `Array.ugetBorrowed` after a bounds check.
+      ((`ProjectNameTests, `main), [`Array.ugetBorrowed])]
+  contracts :=
+    [ -- The `IO` entry point has no pure statement to prove; tests run it end to end.
+      (`ProjectNameMain, `main)]
+  uniqueness := []
 
 /-- Dependencies the Lake manifest may contain. Each is pinned to a full commit. -/
 def allowedPackages : List String := ["batteries", "plausible", "lean4lean"]
