@@ -288,7 +288,7 @@ def libraryCases : List (String × String × List String) :=
         ["#eval double 2"]), ["banned keyword `#eval`"]⟩,
     ⟨"# command", withDecl (lines
         ["#version"]), ["banned keyword `#version`"]⟩,
-    ⟨"unparseable command", withDecl (lines
+    ⟨"unparsable command", withDecl (lines
         ["double the count"]), ["does not parse"]⟩,
     ⟨"missing import", "import SelfTestMissing\n" ++ cleanSource, ["imports fail to load"]⟩,
     ⟨"private definition control", withDecl (lines
@@ -725,7 +725,7 @@ def probes : List Probe :=
           "lake-manifest.json:moved: checkout is at ",
           "lake-manifest.json:unlisted: checkout is missing",
           "lake-manifest.json:edited: checkout has local changes"] },
-    { name := "unparseable manifest", check := "manifest",
+    { name := "unparsable manifest", check := "manifest",
       files := [("lean-toolchain", "leanprover/lean4:v0.0.0\n"), ("lake-manifest.json", "{\n")],
       expected := ["lake-manifest.json: does not parse"] }]
 

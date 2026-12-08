@@ -7,6 +7,8 @@ locale = "en-us"
 optin = "optin"
 # SANY's class for theorem and assumption definitions.
 ThmOrAssumpDefNode = "ThmOrAssumpDefNode"
+# Batteries' linter for theorems without a docstring.
+docBlameThm = "docBlameThm"
 
 [default.extend-words]
 # Alire's lockfile key, spelled as Alire writes it.
