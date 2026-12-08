@@ -327,6 +327,49 @@ mirror = [
 ]
 required_tester_files = ["alire/alire.lock"]
 
+[profiles.tla]
+name = "TLA+"
+template = "TLA+"
+tester = "testers/tla"
+task_prefix = "tla"
+task_fragment = "20-tla.toml"
+mirror = [
+  "audit/Audit.java",
+  "audit/Configs.java",
+  "audit/Contracts.java",
+  "audit/Facts.java",
+  "audit/Finding.java",
+  "audit/Inventory.java",
+  "audit/Libraries.java",
+  "audit/Model.java",
+  "audit/Models.java",
+  "audit/Output.java",
+  "audit/Policy.java",
+  "audit/Processes.java",
+  "audit/Project.java",
+  "audit/QualifiedName.java",
+  "audit/Role.java",
+  "audit/Rules.java",
+  "audit/Sany.java",
+  "audit/SelfTest.java",
+  "audit/Source.java",
+  "audit/Symbolic.java",
+  "audit/Text.java",
+  "audit/Trees.java",
+  "audit/Violation.java",
+  "scripts/check.sh",
+  "src/Counter.tla",
+  "src/CounterProofs.tla",
+  "src/CounterSpec.tla",
+  "tests/MCCounter.cfg",
+  "tests/MCCounter.tla",
+  "tests/MCCounterDoubled.cfg",
+  "tests/MCCounterSaturates.cfg",
+  "tests/MCCounterUnbounded.cfg",
+  "tests/MCCounterUnfair.cfg",
+  "tests/MCCounterZero.cfg",
+]
+
 [profiles.vx]
 name = "Vx"
 template = "Vx"

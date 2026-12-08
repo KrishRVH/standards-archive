@@ -1,0 +1,168 @@
+[env]
+# The jar that holds SANY, TLC, the formatter, and the standard modules.
+TLA2TOOLS = { value = '{{ tools["http:tla2tools"].path }}/tla2tools.jar', tools = true }
+# The directories that hold the Error Prone jars the audit build loads.
+ERROR_PRONE_HOME = { value = '{{ tools["http:error-prone"].path }}', tools = true }
+DATAFLOW_HOME = { value = '{{ tools["http:dataflow-errorprone"].path }}', tools = true }
+# The directory that holds the annotations Error Prone's Var check requires.
+ERROR_PRONE_ANNOTATIONS_HOME = { value = '{{ tools["http:error-prone-annotations"].path }}', tools = true }
+# The directories that hold NullAway, its dataflow library, and JSpecify.
+NULLAWAY_HOME = { value = '{{ tools["http:nullaway"].path }}', tools = true }
+DATAFLOW_NULLAWAY_HOME = { value = '{{ tools["http:dataflow-nullaway"].path }}', tools = true }
+JSPECIFY_HOME = { value = '{{ tools["http:jspecify"].path }}', tools = true }
+
+[tools]
+java = "temurin-25.0.5.1+2.0.LTS"
+
+[tools."http:tla2tools"]
+version = "1.8.0"
+url = "https://github.com/tlaplus/tlaplus/releases/download/v{{ version }}/tla2tools.jar"
+checksum_url = "https://api.github.com/repos/tlaplus/tlaplus/releases/tags/v{{ version }}"
+checksum_expr = 'filter(fromJSON(body).assets, { #.name == filename })[0].digest'
+
+# TLAPS publishes only a rolling 1.6.0-pre build, which it replaces in place.
+# The lock records the build this project last reviewed; tla:tlaps:update
+# moves to the current one.
+[tools."http:tlapm"]
+version = "1.6.0-pre"
+url = 'https://github.com/tlaplus/tlapm/releases/download/{{ version }}/tlapm-{{ version }}-{{ arch(x64="x86_64", arm64="aarch64") }}-{{ os(linux="linux-gnu") }}.tar.gz'
+checksum_url = "https://api.github.com/repos/tlaplus/tlapm/releases/tags/{{ version }}"
+checksum_expr = 'filter(fromJSON(body).assets, { #.name == filename })[0].digest'
+strip_components = 1
+bin_path = "bin"
+os = ["linux"]
+
+[tools."http:apalache"]
+version = "0.63.0"
+url = "https://github.com/apalache-mc/apalache/releases/download/v{{ version }}/apalache-{{ version }}.tgz"
+checksum_url = "https://api.github.com/repos/apalache-mc/apalache/releases/tags/v{{ version }}"
+checksum_expr = 'filter(fromJSON(body).assets, { #.name == filename })[0].digest'
+strip_components = 1
+bin_path = "bin"
+
+[tools."http:cvc5"]
+version = "1.4.2"
+url = 'https://github.com/cvc5/cvc5/releases/download/cvc5-{{ version }}/cvc5-{{ os(linux="Linux", macos="macOS") }}-{{ arch(x64="x86_64", arm64="arm64") }}-static.zip'
+checksum_url = "https://api.github.com/repos/cvc5/cvc5/releases/tags/cvc5-{{ version }}"
+checksum_expr = 'filter(fromJSON(body).assets, { #.name == filename })[0].digest'
+strip_components = 1
+bin_path = "bin"
+
+[tools."http:google-java-format"]
+version = "2.0.0"
+url = 'https://github.com/google/google-java-format/releases/download/v{{ version }}/google-java-format_{{ os(linux="linux", macos="darwin") }}-{{ arch(x64="x86-64", arm64="arm64") }}'
+checksum_url = "https://api.github.com/repos/google/google-java-format/releases/tags/v{{ version }}"
+checksum_expr = 'filter(fromJSON(body).assets, { #.name == filename })[0].digest'
+rename_exe = "google-java-format"
+
+# Error Prone publishes only to Maven Central, next to a SHA-256 file.
+[tools."http:error-prone"]
+version = "2.53.0"
+url = "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_core/{{ version }}/error_prone_core-{{ version }}-with-dependencies.jar"
+checksum_url = "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_core/{{ version }}/error_prone_core-{{ version }}-with-dependencies.jar.sha256"
+checksum_expr = '"sha256:" + trim(body)'
+
+# Error Prone's annotations, on the compile classpath only: the audit marks every
+# reassigned local with @Var, and the JVM ignores the absent class at run time.
+[tools."http:error-prone-annotations"]
+version = "2.53.0"
+url = "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_annotations/{{ version }}/error_prone_annotations-{{ version }}.jar"
+checksum_url = "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_annotations/{{ version }}/error_prone_annotations-{{ version }}.jar.sha256"
+checksum_expr = '"sha256:" + trim(body)'
+
+# The Checker Framework dataflow library that Error Prone's nullness checks
+# load; the version is the one Error Prone 2.53.0 builds against.
+[tools."http:dataflow-errorprone"]
+version = "3.41.0-eisop1"
+url = "https://repo1.maven.org/maven2/io/github/eisop/dataflow-errorprone/{{ version }}/dataflow-errorprone-{{ version }}.jar"
+checksum_url = "https://repo1.maven.org/maven2/io/github/eisop/dataflow-errorprone/{{ version }}/dataflow-errorprone-{{ version }}.jar.sha256"
+checksum_expr = '"sha256:" + trim(body)'
+
+# NullAway, Error Prone's null-safety checker, with the dataflow library it
+# loads and the JSpecify annotations it reads. Maven Central publishes no
+# SHA-256 for the NullAway and JSpecify jars, so their digests are pinned here,
+# each checked against Central's SHA-1 and MD5 when it was added.
+[tools."http:nullaway"]
+version = "0.14.4"
+url = "https://repo1.maven.org/maven2/com/uber/nullaway/nullaway/{{ version }}/nullaway-{{ version }}.jar"
+checksum = "sha256:98c2efffc689fe6061b62da5390f6bbd53ddd88445b22d46e8946665669044ed"
+
+[tools."http:dataflow-nullaway"]
+version = "4.3.1"
+url = "https://repo1.maven.org/maven2/org/checkerframework/dataflow-nullaway/{{ version }}/dataflow-nullaway-{{ version }}.jar"
+checksum_url = "https://repo1.maven.org/maven2/org/checkerframework/dataflow-nullaway/{{ version }}/dataflow-nullaway-{{ version }}.jar.sha256"
+checksum_expr = '"sha256:" + trim(body)'
+
+[tools."http:jspecify"]
+version = "1.0.1"
+url = "https://repo1.maven.org/maven2/org/jspecify/jspecify/{{ version }}/jspecify-{{ version }}.jar"
+checksum = "sha256:070d75f261fe4c5b8202508366715f7f2d4660f88c8ef7e6d3575e48c9683b66"
+
+[tasks."tla:build"]
+description = "Compile the TLA+ audit with every javac lint, Error Prone check, and NullAway as errors"
+run = "scripts/check.sh build"
+
+[tasks."tla:fmt"]
+description = "Format TLA+ modules and the audit, then check text rules"
+depends = ["tla:build"]
+run = "scripts/check.sh fmt"
+
+[tasks."tla:fmt:check"]
+description = "Check TLA+ module and audit formatting and text rules"
+depends = ["tla:build"]
+run = "scripts/check.sh fmt-check"
+
+# The checks below share the audit build, so they run in turn.
+[tasks."tla:lint"]
+description = "Run the audit self-test and the source audit on every module and model"
+depends = ["tla:build"]
+wait_for = ["tla:fmt:check"]
+run = "scripts/check.sh lint"
+
+[tasks."tla:test"]
+description = "Check every TLC model under two fingerprints, with coverage, witnesses, and mutants"
+depends = ["tla:build"]
+wait_for = ["tla:lint"]
+run = "scripts/check.sh test"
+
+[tasks."tla:prove"]
+description = "Prove every theorem with TLAPS twice: Z3 alone, then cvc5 alone through SANY"
+depends = ["tla:build"]
+wait_for = ["tla:test"]
+run = "scripts/check.sh prove"
+
+[tasks."tla:symbolic"]
+description = "Type-check with Apalache, and check each model's inductive invariant with Z3 and cvc5"
+depends = ["tla:build"]
+wait_for = ["tla:prove"]
+run = "scripts/check.sh symbolic"
+
+[tasks."tla:reproduce"]
+description = "Rerun the gate offline in a fresh copy and require identical audit classes"
+depends = ["tla:build"]
+wait_for = ["tla:symbolic"]
+run = "scripts/check.sh reproduce"
+
+[tasks."tla:tlaps:update"]
+description = "Refresh the TLAPS rolling-release lock and force-reinstall it"
+# mise lock keeps an existing entry's checksum, so the stale entry goes first.
+run = [
+  '''
+  set -eu
+  lock=.config/mise/mise.lock
+  tmp="$(mktemp)"
+  trap 'rm -f "$tmp"' EXIT
+  awk '/^\[/ { skip = index($0, "\"http:tlapm\"") > 0 } !skip' "$lock" > "$tmp"
+  cat "$tmp" > "$lock"
+  ''',
+  "mise lock http:tlapm",
+  "mise install --force --locked http:tlapm@1.6.0-pre",
+]
+
+[tasks."tla:standards"]
+description = "Format TLA+ modules and the audit; TLA+ has no other autofixes"
+depends = ["tla:fmt"]
+
+[tasks."tla:standards:check"]
+description = "Run the TLA+ standards CI gate"
+depends = ["tla:fmt:check", "tla:lint", "tla:test", "tla:prove", "tla:symbolic", "tla:reproduce"]

@@ -5,6 +5,8 @@ locale = "en-us"
 
 [default.extend-identifiers]
 optin = "optin"
+# SANY's class for theorem and assumption definitions.
+ThmOrAssumpDefNode = "ThmOrAssumpDefNode"
 
 [default.extend-words]
 # Alire's lockfile key, spelled as Alire writes it.

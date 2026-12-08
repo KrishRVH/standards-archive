@@ -98,11 +98,12 @@ Language task files are additive. Keep only the `conf.d/20-*.toml` files that
 match the project languages; the aggregate `fmt`, `fmt:check`, `lint`, `test`,
 `standards`, and `standards:check` tasks dispatch to Bend, C, C++, Elixir,
 Fortran, GDScript, Haskell, JavaScript, Julia, Lean, Lua, Mojo, MoonBit, Odin,
-PHP, Roc, Silk, SPARK/Ada, Vx, Zero, and Zig when their project files are
-detected. Roc dispatch requires `main.roc`; Bend dispatch requires
+PHP, Roc, Silk, SPARK/Ada, TLA+, Vx, Zero, and Zig when their project files
+are detected. Roc dispatch requires `main.roc`; Bend dispatch requires
 `PROOF.bend`; Zero dispatch requires `zero.toml`; Silk dispatch requires
 `silk.toml`; MoonBit dispatch requires `moon.mod`; Lean dispatch requires
-`lean-toolchain` plus `lakefile.toml`; Julia dispatch requires `Project.toml`
+`lean-toolchain` plus `lakefile.toml`; TLA+ dispatch requires
+`audit/Policy.java` plus a `.tla` file under `src/`; Julia dispatch requires `Project.toml`
 plus a `.jl` file under `src/`; Odin, Mojo, and Vx dispatch require an owned
 source file under `src/` or `tests/`; GDScript dispatch requires
 `project.godot` and an owned script under `src/` or `tests/`; JavaScript
@@ -192,6 +193,17 @@ link that resolves to nothing, and on a source module that no root reaches,
 since Silk never checks such a module. `silk:test` runs every test without
 reusing earlier results, then builds and runs the documentation examples and
 fails on their warnings. The fixture is verified on Linux x64 only.
+
+The TLA+ task file shares the Lean bar. It pins tla2tools, Apalache, cvc5,
+google-java-format, Error Prone, and NullAway by digest, and records the
+reviewed build of TLAPS's rolling 1.6.0-pre release, which
+`tla:tlaps:update` refreshes. A Java audit reads every module through SANY
+and every configuration through TLC's parser, then enforces the module,
+configuration, and policy rules; `tla:test` runs TLC on every model with
+exact state counts and coverage; `tla:prove` has Z3 and cvc5 each prove every
+proof obligation; `tla:symbolic` checks inductive invariants with Apalache
+under both solvers; and `tla:reproduce` reruns the gate offline. The gate
+requires Linux.
 
 The Vx task file pins the compiler release, conda-forge LLVM 22 MLIR tools,
 and z3. Native `vx-format` is checked through a staged copy, `vxc` type,

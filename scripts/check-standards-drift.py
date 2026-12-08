@@ -41,6 +41,7 @@ AGGREGATE_MARKER_CASES = {
     "roc": ("main.roc",),
     "silk": ("silk.toml",),
     "spark": ("alire.toml", "src/project.ads"),
+    "tla": ("audit/Policy.java", "src/Counter.tla"),
     "vx": ("src/project_name.vx",),
     "zero": ("zero.toml",),
     "zig": ("build.zig",),
@@ -385,6 +386,7 @@ def check_aggregate_dispatch(profiles: dict[str, dict[str, object]]) -> list[str
                 "package-without-js-config": ("package.json",),
                 "julia-project-without-source": ("Project.toml",),
                 "spark-without-source": ("alire.toml",),
+                "tla-policy-without-modules": ("audit/Policy.java",),
             }.items():
                 commands, stderr, returncode = execute(case, "fmt", markers)
                 if returncode != 0:

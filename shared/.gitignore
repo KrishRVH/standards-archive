@@ -229,6 +229,16 @@ __pycache__/
 # MoonBit
 /.mooncakes/
 
+# TLA+
+# TLC's default state directories and trace files, TLAPS's default cache, and
+# Apalache's default output directory.
+/states/
+/tests/states/
+*_TTrace_*.tla
+*_TTrace_*.bin
+.tlacache/
+_apalache-out/
+
 # Zero
 /.zero/
 *.program-graph

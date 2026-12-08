@@ -1,0 +1,12 @@
+min_version = "2026.11.16"
+
+[settings]
+lockfile = true
+
+[tasks.standards]
+description = "Run the TLA+ tester standards workflow"
+depends = ["tla:standards"]
+
+[tasks."standards:check"]
+description = "Run the TLA+ tester standards CI gate"
+depends = ["tla:standards:check"]

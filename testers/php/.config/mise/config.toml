@@ -98,6 +98,10 @@ if [ -f lean-toolchain ] && [ -f lakefile.toml ]; then
   dispatch lean
 fi
 
+if [ -f audit/Policy.java ] && find src -maxdepth 1 -name '*.tla' -print -quit 2>/dev/null | grep -q .; then
+  dispatch tla
+fi
+
 if [ -f alire.toml ] && find . -maxdepth 4 \\( -name '*.ads' -o -name '*.adb' -o -name '*.gpr' \\) -print -quit | grep -q .; then
   dispatch spark
 fi

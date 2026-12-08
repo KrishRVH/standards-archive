@@ -48,6 +48,7 @@
 *.lhs text
 *.hs-boot text
 *.hsc text
+*.java text diff=java
 *.kt text
 *.kts text
 *.razor text
@@ -74,6 +75,7 @@
 *.roc text
 *.rs text
 *.silk text
+*.tla text
 *.vx text
 *.zig text
 *.zon text
